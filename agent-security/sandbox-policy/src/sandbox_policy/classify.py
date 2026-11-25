@@ -387,12 +387,65 @@ class CommandClassifier:
 
     # --- 四层检测 ---
 
+    # sudo 选项：需要单独参数的短选项 / 长选项
+    _SUDO_SHORT_WITH_ARG = frozenset("ugpChrtUTDR")
+    _SUDO_LONG_WITH_ARG = frozenset(
+        {
+            "--user",
+            "--group",
+            "--prompt",
+            "--close-from",
+            "--host",
+            "--role",
+            "--type",
+            "--other-user",
+            "--command-timeout",
+            "--chdir",
+            "--chroot",
+            "--login-class",
+        }
+    )
+
+    @classmethod
+    def _strip_sudo_options(cls, parts: List[str]) -> List[str]:
+        """跳过 sudo 的选项及其参数，返回真正要执行的命令。
+
+        例如 ``sudo -u root -E rm -rf /`` → ``["rm", "-rf", "/"]``。
+        ``parts[0]`` 必须是 sudo。
+        """
+        i = 1
+        n = len(parts)
+        while i < n:
+            arg = parts[i]
+            if arg == "--":
+                return parts[i + 1 :]
+            if arg.startswith("--"):
+                i += 1
+                # --opt=value 自带参数；--opt value 需额外跳过 value
+                if "=" not in arg and arg in cls._SUDO_LONG_WITH_ARG:
+                    i += 1
+                continue
+            if arg.startswith("-") and len(arg) > 1:
+                # 短选项，可能带参数：-u root / -uroot / -Eu root
+                consumed_next = False
+                for j in range(1, len(arg)):
+                    if arg[j] in cls._SUDO_SHORT_WITH_ARG:
+                        consumed_next = j == len(arg) - 1
+                        break
+                i += 2 if consumed_next else 1
+                continue
+            # 非选项，开始真正的命令
+            return parts[i:]
+        return []
+
     def _is_destructive(self, parts: List[str], full_cmd: str) -> Tuple[bool, str]:
         """检查是否为毁灭性命令（含 sudo 递归）"""
         if parts and PurePath(parts[0]).name == "sudo" and len(parts) > 1:
-            ok, reason = self._is_destructive(parts[1:], " ".join(parts[1:]))
-            if ok:
-                return True, f"sudo 提权 + {reason}"
+            inner = self._strip_sudo_options(parts)
+            if inner:
+                ok, reason = self._is_destructive(inner, " ".join(inner))
+                if ok:
+                    return True, f"sudo 提权 + {reason}"
         return self._check_with_shell_wrapper(rule_data.DESTRUCTIVE_RULES, parts, full_cmd)
 
     def _is_dangerous(self, parts: List[str], full_cmd: str) -> Tuple[bool, str]:
