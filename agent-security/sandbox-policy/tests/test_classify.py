@@ -69,6 +69,29 @@ def test_chain_takes_the_strictest_decision():
     assert mixed["additional_permissions"] is None
 
 
+def test_sudo_skips_options_before_destructive_check():
+    cases = [
+        "sudo -u root rm -rf /",
+        "sudo -uroot rm -rf /",
+        "sudo -E rm -rf /",
+        "sudo -Eu root rm -rf /",
+        "sudo --preserve-env=PATH rm -rf /",
+        "sudo -- rm -rf /",
+        "sudo -H -u root -- rm -rf /",
+    ]
+    classifier = CommandClassifier()
+    for command in cases:
+        result = classifier.classify(command)
+        assert result["decision"] == "destructive", command
+        assert "sudo 提权" in result["reason"], command
+
+
+def test_sudo_with_options_still_dangerous_for_safe_inner():
+    result = CommandClassifier().classify("sudo -u root -E ls")
+    assert result["decision"] == "dangerous"
+    assert result["additional_permissions"] is None
+
+
 def test_empty_command_is_default():
     result = CommandClassifier().classify("")
     assert result["decision"] == "default"
