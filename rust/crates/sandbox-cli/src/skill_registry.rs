@@ -85,3 +85,46 @@ pub const DEFAULT_SKILL: &str = "sandbox-troubleshooting";
 pub fn list_builtin_skills() -> &'static [SkillSpec] {
     BUILTIN_SKILLS
 }
+
+/// Look up a bundled skill by slug (`get_builtin_skill`).
+pub fn get_builtin_skill(slug: &str) -> Option<&'static SkillSpec> {
+    BUILTIN_SKILLS.iter().find(|skill| skill.slug == slug)
+}
+
+/// Locate the bundled skill file (`get_builtin_skill_source`).
+pub fn get_builtin_skill_source(skill: &SkillSpec) -> PathBuf {
+    Path::new("skills").join(skill.package_file)
+}
+
+/// Load bundled skill markdown (`read_skill_markdown`).
+pub fn read_skill_markdown(skill: &SkillSpec) -> Result<String, String> {
+    let path = get_builtin_skill_source(skill);
+    std::fs::read_to_string(&path).map_err(|e| format!("failed to read {}: {e}", path.display()))
+}
+
+/// Split markdown into YAML frontmatter and body (`split_frontmatter`).
+pub fn split_frontmatter(markdown: &str) -> (Option<&str>, &str) {
+    if !markdown.starts_with("---\n") {
+        return (None, markdown);
+    }
+    match markdown[4..].find("\n---\n") {
+        Some(offset) => {
+            let closing = 4 + offset;
+            (Some(&markdown[4..closing]), &markdown[closing + 5..])
+        }
+        None => (None, markdown),
+    }
+}
+
+/// Extract a markdown section by exact heading text (`extract_section`).
+pub fn extract_section(body: &str, heading: &str) -> Option<String> {
+    let mut capture = false;
+    let mut capture_level = 0usize;
+    let mut captured: Vec<&str> = Vec::new();
+
+    for line in body.lines() {
+        if line.starts_with("## ") || line.starts_with("### ") {
+            if capture {
+                if capture_level == 2 && line.starts_with("## ") {
+                    break;
+                }
