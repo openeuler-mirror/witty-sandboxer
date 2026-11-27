@@ -1,0 +1,51 @@
+//! 链式命令拆分（Python `_split_chain` / `_match_chain_op`）与 bash -c 脚本拆分。
+
+use once_cell::sync::Lazy;
+use regex::Regex;
+
+/// 顶层链式分隔符。`>&` / `&>` 是重定向，不当作后台 `&`。
+fn match_chain_op(chars: &[char], index: usize) -> Option<String> {
+    // starts_with(("&&", "||", "|&"), index)
+    if index + 1 < chars.len() {
+        let two: String = chars[index..index + 2].iter().collect();
+        if two == "&&" || two == "||" || two == "|&" {
+            return Some(two);
+        }
+    }
+    let char = chars[index];
+    if char == ';' || char == '|' || char == '\n' {
+        return Some(char.to_string());
+    }
+    if char != '&' {
+        return None;
+    }
+    let prev = if index > 0 { chars[index - 1] } else { '\0' };
+    let next = if index + 1 < chars.len() {
+        chars[index + 1]
+    } else {
+        '\0'
+    };
+    if prev == '>' || next == '>' {
+        return None;
+    }
+    Some(char.to_string())
+}
+
+/// 拆开顶层 `&&` / `||` / `;` / `|` / `&` / 换行。
+///
+/// 单引号内全部字面量。双引号内仍识别 `$(...)` 和反引号。括号帧
+/// 记录被命令替换打断的双引号，闭合后恢复。不配对时返回 None。
+pub fn split_chain(command: &str) -> Option<Vec<String>> {
+    let chars: Vec<char> = command.chars().collect();
+    let n = chars.len();
+
+    let mut segments: Vec<String> = Vec::new();
+    let mut nested: Vec<String> = Vec::new();
+    let mut buf = String::new();
+    let mut quote: Option<char> = None;
+    let mut backtick = false;
+    // 每层括号要恢复的引号；None 表示进入时不在双引号里。
+    let mut frames: Vec<Option<char>> = Vec::new();
+    let mut inner_start: Option<usize> = None;
+    let mut backtick_resume: Option<char> = None;
+    let mut found_op = false;
