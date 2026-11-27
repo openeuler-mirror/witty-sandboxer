@@ -236,3 +236,62 @@ fn section_items(document: &serde_yaml::Mapping, key: &str) -> Vec<Value> {
     let value = match document.get(Value::String(key.to_string())) {
         None | Some(Value::Null) => return Vec::new(),
         Some(value) => value,
+    };
+    match value {
+        Value::Sequence(items) => items.clone(),
+        _ => {
+            warn(&format!("{key} 必须是列表，已忽略"));
+            Vec::new()
+        }
+    }
+}
+
+/// 校验字符串列表（对应 `_string_list`；非法时返回 None）。
+fn string_list(value: &Value, where_: &str) -> Option<Vec<String>> {
+    let items = match value {
+        Value::Sequence(items) if !items.is_empty() => items,
+        _ => {
+            warn(&format!("{where_} 必须是非空字符串列表，已忽略该规则"));
+            return None;
+        }
+    };
+    let mut cleaned: Vec<String> = Vec::with_capacity(items.len());
+    for item in items {
+        match item.as_str() {
+            Some(text) if !text.trim().is_empty() => cleaned.push(text.trim().to_string()),
+            _ => {
+                warn(&format!(
+                    "{where_} 含非法条目 {item:?}，已忽略该规则"
+                ));
+                return None;
+            }
+        }
+    }
+    Some(cleaned)
+}
+
+/// 校验 grant（对应 `_clean_grant`）。
+fn clean_grant(value: Option<&Value>, where_: &str) -> Option<Grant> {
+    let mapping = match value {
+        Some(Value::Mapping(mapping)) => mapping,
+        _ => {
+            warn(&format!("{where_} 必须是 mapping，已忽略该规则"));
+            return None;
+        }
+    };
+
+    // 未知字段告警。
+    let known = [Value::String("network".to_string()), Value::String("write_paths".to_string())];
+    let unknown: Vec<String> = mapping
+        .keys()
+        .filter(|key| !known.contains(*key))
+        .map(|key| format!("{key:?}"))
+        .collect();
+    if !unknown.is_empty() {
+        unknown.sort();
+        warn(&format!("{where_} 含未知字段 {unknown:?}，已忽略这些字段"));
+    }
+
+    let mut grant = Grant::default();
+    if let Some(network) = mapping.get(Value::String("network".to_string())) {
+        match network {
