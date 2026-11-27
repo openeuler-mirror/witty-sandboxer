@@ -64,3 +64,36 @@ impl AdapterFactory {
             endpoint,
         ))
     }
+
+    /// Lifecycle control-plane network policy service (template-origin sandboxes).
+    pub fn create_network_policy_service(&self, sandbox_id: impl Into<String>) -> Arc<dyn Egress> {
+        Arc::new(NetworkPolicyAdapter::new(
+            self.connection_config.clone(),
+            sandbox_id.into(),
+        ))
+    }
+
+    pub fn create_health_service(&self, endpoint: SandboxEndpoint) -> Arc<dyn Health> {
+        Arc::new(HealthAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
+
+    pub fn create_metrics_service(&self, endpoint: SandboxEndpoint) -> Arc<dyn Metrics> {
+        Arc::new(MetricsAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
+
+    pub fn create_isolated_session_service(
+        &self,
+        endpoint: SandboxEndpoint,
+    ) -> Arc<dyn IsolationService> {
+        Arc::new(IsolatedSessionsAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
+}
