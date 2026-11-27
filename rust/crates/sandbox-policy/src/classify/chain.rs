@@ -49,3 +49,54 @@ pub fn split_chain(command: &str) -> Option<Vec<String>> {
     let mut inner_start: Option<usize> = None;
     let mut backtick_resume: Option<char> = None;
     let mut found_op = false;
+    let mut i = 0;
+
+    // flush(): 段落收尾。
+    macro_rules! flush {
+        () => {{
+            segments.push(buf.trim().to_string());
+            buf.clear();
+        }};
+    }
+    // top(): 是否处于顶层（无括号帧、无反引号）。
+    macro_rules! top {
+        () => {
+            frames.is_empty() && !backtick
+        };
+    }
+    // begin_group(start, suspend_quote): 进入一层括号帧。
+    macro_rules! begin_group {
+        ($start:expr, $suspend_quote:expr) => {{
+            if $suspend_quote && quote == Some('"') {
+                frames.push(Some('"'));
+                quote = None;
+            } else {
+                frames.push(None);
+            }
+            if frames.len() == 1 {
+                inner_start = Some($start);
+            }
+        }};
+    }
+
+    while i < n {
+        let char = chars[i];
+
+        if quote == Some('\'') {
+            if top!() {
+                buf.push(char);
+            }
+            if char == '\'' {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+
+        if quote == Some('"') {
+            if char == '\\' && i + 1 < n {
+                if top!() {
+                    buf.push(char);
+                    buf.push(chars[i + 1]);
+                }
+                i += 2;
