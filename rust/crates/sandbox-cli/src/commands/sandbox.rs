@@ -122,3 +122,65 @@ pub struct ResumeArgs {
     pub sandbox_id: String,
     #[arg(long = "skip-health-check", default_value_t = false)]
     pub skip_health_check: bool,
+    #[arg(long = "resume-timeout")]
+    pub resume_timeout: Option<String>,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct RenewArgs {
+    pub sandbox_id: String,
+    #[arg(short = 't', long)]
+    pub timeout: String,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct EndpointArgs {
+    pub sandbox_id: String,
+    #[arg(short = 'p', long)]
+    pub port: u16,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+/// Dispatch `sandbox` subcommands.
+pub fn run(ctx: &ClientContext, command: SandboxCommand) -> Result<(), String> {
+    match command {
+        SandboxCommand::Create(args) => create(ctx, args),
+        SandboxCommand::List(args) => list(ctx, args),
+        SandboxCommand::Get(args) => get(ctx, args),
+        SandboxCommand::Kill(args) => kill(ctx, args),
+        SandboxCommand::Pause(args) => pause(ctx, args),
+        SandboxCommand::Resume(args) => resume(ctx, args),
+        SandboxCommand::Renew(args) => renew(ctx, args),
+        SandboxCommand::Endpoint(args) => endpoint(ctx, args),
+        SandboxCommand::Health(args) => health(ctx, args),
+        SandboxCommand::Metrics(args) => metrics(ctx, args),
+    }
+}
+
+fn sdk_err(err: sandbox_sdk::exceptions::SandboxException) -> String {
+    err.to_string()
+}
+
+fn create(ctx: &ClientContext, args: CreateArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    if args.image.is_some() == args.snapshot.is_some() {
+        return Err("Exactly one of --image or --snapshot must be specified".into());
+    }
+    let image = match args.snapshot.clone() {
+        Some(_) => None,
+        None => Some(SandboxImageSpec::new(resolve_image(
+            ctx,
+            args.image.as_deref(),
+        )?)),
+    };
+    let timeout = match args.timeout.as_deref() {
+        Some(value) => crate::utils::parse_nullable_duration(value)?,
+        None => ctx
+            .resolved_config
+            .default_timeout
+            .as_deref()
