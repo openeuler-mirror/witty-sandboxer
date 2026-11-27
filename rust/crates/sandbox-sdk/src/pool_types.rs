@@ -49,3 +49,54 @@ pub enum PoolLifecycleState {
     Stopped,
     Destroyed,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PoolDestroyState {
+    #[default]
+    Active,
+    Destroying,
+    Destroyed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PoolDestroyStrategy {
+    Graceful,
+    Force,
+}
+
+#[derive(Debug, Clone)]
+pub struct PoolDestroyOptions {
+    pub strategy: PoolDestroyStrategy,
+    pub drain_timeout: Duration,
+    pub delete_sandboxes: bool,
+    pub delete_state: bool,
+}
+
+impl Default for PoolDestroyOptions {
+    fn default() -> Self {
+        Self {
+            strategy: PoolDestroyStrategy::Graceful,
+            drain_timeout: Duration::from_secs(30),
+            delete_sandboxes: true,
+            delete_state: true,
+        }
+    }
+}
+
+impl PoolDestroyOptions {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.strategy == PoolDestroyStrategy::Graceful && self.drain_timeout.is_zero() {
+            return Err("graceful destroy requires a positive drain timeout".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PoolDestroyResult {
+    pub destroyed: u32,
+    pub reclaimed: u32,
+    pub incomplete: u32,
+}
+
