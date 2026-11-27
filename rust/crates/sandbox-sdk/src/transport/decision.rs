@@ -36,3 +36,41 @@ pub fn should_retry(
     outcome: &Outcome,
     retries_used: u32,
     policy: &RetryPolicy,
+    elapsed: Duration,
+    cancelled: bool,
+    body_replayable: bool,
+) -> bool {
+    if retries_used >= policy.max_retries {
+        return false;
+    }
+    if let Some(deadline) = policy.overall_deadline {
+        if elapsed >= deadline {
+            return false;
+        }
+    }
+    if cancelled {
+        return false;
+    }
+
+    let idempotent = is_idempotent_method(method);
+
+    if outcome.is_transport_error {
+        if outcome.is_pre_send {
+            if !body_replayable && retries_used >= 1 {
+                return false;
+            }
+            return true;
+        }
+        return idempotent;
+    }
+
+    let status = match outcome.status_code {
+        Some(s) => s,
+        None => return false,
+    };
+    if !body_replayable {
+        return false;
+    }
+    policy.retryable_statuses_for(method).contains(&status)
+}
+
