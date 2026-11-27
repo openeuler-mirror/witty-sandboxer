@@ -58,3 +58,33 @@ pub fn run_reconcile_tick<S: PoolStateStore>(
     let is_primary = store.try_acquire_primary_lock(
         pool_name,
         owner_id,
+        config.primary_lock_ttl.max(Duration::from_secs(1)),
+    );
+    if !is_primary {
+        state.record_success();
+        return;
+    }
+    shrink_excess_idle(store, config, on_discard_sandbox);
+    state.record_success();
+}
+
+fn shrink_excess_idle<S: PoolStateStore>(
+    store: &S,
+    config: &PoolConfig,
+    on_discard_sandbox: &dyn Fn(&str),
+) {
+    let pool_name = &config.spec.pool_name;
+    let max_idle = store
+        .get_max_idle(pool_name)
+        .map(|value| value.max(0) as usize)
+        .unwrap_or(config.spec.max_idle);
+    let mut entries = store.snapshot_idle_entries(pool_name);
+    while entries.len() > max_idle {
+        let entry = entries.remove(0);
+        store.remove_idle(pool_name, &entry.sandbox_id);
+        on_discard_sandbox(&entry.sandbox_id);
+    }
+}
+
+/// Default reconcile interval used when `PoolConfig` leaves it unset.
+pub const RECONCILE_INTERVAL_SECONDS: f64 = 1.0;
