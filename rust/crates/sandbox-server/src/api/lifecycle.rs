@@ -230,3 +230,60 @@ pub async fn get_sandbox_endpoint(
     Path((sandbox_id, port)): Path<(String, u16)>,
     Query(q): Query<EndpointQuery>,
 ) -> Result<Json<Endpoint>, ApiError> {
+    if q.use_server_proxy && q.expires.is_some() {
+        return Err(ApiError::bad_request_with_code(
+            crate::services::constants::SandboxErrorCodes::INVALID_PARAMETER,
+            "use_server_proxy cannot be combined with expires; signed endpoints require the gateway route.",
+        ));
+    }
+
+    let mut endpoint = sandbox_service().get_endpoint(&sandbox_id, port, false, q.expires, false)?;
+
+    if q.use_server_proxy {
+        let eip = crate::config::get_config()
+            .server
+            .eip
+            .clone()
+            .unwrap_or_default()
+            .trim_end_matches('/')
+            .to_string();
+        let base = if !eip.is_empty() {
+            eip
+        } else {
+            // Best-effort: without the request URI we cannot reflect the mount
+            // prefix. Callers should configure `server.eip` for proxied setups.
+            "localhost".to_string()
+        };
+        let base = base.replace("https://", "").replace("http://", "");
+        endpoint.endpoint = format!("{base}/sandboxes/{sandbox_id}/proxy/{port}");
+        if let Some(headers) = endpoint.headers.as_mut() {
+            headers.retain(|k, _| !k.eq_ignore_ascii_case(crate::services::constants::OPEN_SANDBOX_INGRESS_HEADER));
+            if headers.is_empty() {
+                endpoint.headers = None;
+            }
+        }
+    }
+
+    Ok(Json(endpoint))
+}
+
+/// Assemble the lifecycle router.
+pub fn router() -> Router {
+    Router::new()
+        .route("/sandboxes", post(create_sandbox).get(list_sandboxes))
+        .route("/sandboxes/:sandbox_id", get(get_sandbox).delete(delete_sandbox))
+        .route("/sandboxes/:sandbox_id/metadata", patch(patch_sandbox_metadata))
+        .route("/sandboxes/:sandbox_id/pause", post(pause_sandbox))
+        .route("/sandboxes/:sandbox_id/resume", post(resume_sandbox))
+        .route(
+            "/sandboxes/:sandbox_id/renew-expiration",
+            post(renew_sandbox_expiration),
+        )
+        .route("/sandboxes/:sandbox_id/snapshots", post(create_snapshot))
+        .route("/snapshots", get(list_snapshots))
+        .route("/snapshots/:snapshot_id", get(get_snapshot).delete(delete_snapshot))
+        .route(
+            "/sandboxes/:sandbox_id/endpoints/:port",
+            get(get_sandbox_endpoint),
+        )
+}
