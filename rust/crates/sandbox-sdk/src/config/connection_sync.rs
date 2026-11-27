@@ -29,3 +29,33 @@ impl Default for ConnectionConfigSync {
             client: None,
             owns_transport: false,
         }
+    }
+}
+
+impl ConnectionConfigSync {
+    pub fn from_async(inner: ConnectionConfig) -> Self {
+        Self {
+            inner,
+            client: None,
+            owns_transport: false,
+        }
+    }
+
+    pub fn with_transport_if_missing(mut self) -> Result<Self> {
+        if self.client.is_some() {
+            return Ok(self);
+        }
+        let client = reqwest::blocking::Client::builder()
+            .timeout(self.inner.request_timeout.max(Duration::from_secs(1)))
+            .build()
+            .map_err(|e| {
+                crate::exceptions::SandboxInternalException::new(format!(
+                    "failed to build blocking HTTP client: {e}"
+                ))
+            })?;
+        self.client = Some(client);
+        self.owns_transport = true;
+        Ok(self)
+    }
+
+    pub fn close_transport_if_owned(&mut self) {
