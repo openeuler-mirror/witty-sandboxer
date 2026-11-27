@@ -40,3 +40,45 @@ impl WriteEntry {
         Self {
             path: path.into(),
             data: Some(data),
+            mode: 0o755,
+            owner: None,
+            group: None,
+            encoding: "utf-8".into(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.path.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Path cannot be blank"));
+        }
+        if self.encoding.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Encoding cannot be blank"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectoryListEntry {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub depth: Option<i64>,
+}
+
+impl DirectoryListEntry {
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.path.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Path cannot be blank"));
+        }
+        if let Some(depth) = self.depth {
+            if depth < 0 {
+                return Err(InvalidArgumentException::new("Depth must be non-negative"));
+            }
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveEntry {
+    #[serde(rename = "source")]
