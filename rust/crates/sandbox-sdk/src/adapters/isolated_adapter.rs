@@ -150,3 +150,53 @@ impl IsolationSession for IsolatedSessionImpl {
         &self.info.session_id
     }
 
+    fn info(&self) -> &IsolatedSessionInfo {
+        &self.info
+    }
+
+    fn files(&self) -> Arc<dyn Filesystem> {
+        self.files.clone()
+    }
+
+    async fn run(
+        &self,
+        code: &str,
+        opts: Option<IsolatedRunOpts>,
+        handlers: Option<ExecutionHandlers>,
+    ) -> Result<Execution> {
+        let body = Self::run_body(code, opts.as_ref());
+        self.client
+            .run_stream(&self.session_path("/run"), body, handlers)
+            .await
+    }
+
+    async fn run_background(
+        &self,
+        code: &str,
+        opts: Option<IsolatedRunOpts>,
+    ) -> Result<IsolatedBackgroundRun> {
+        let body = Self::run_body(code, opts.as_ref());
+        let value = self
+            .client
+            .request(Method::POST, &self.session_path("/runs"), Some(body))
+            .await?;
+        decode(value)
+    }
+
+    async fn run_status(&self, run_id: &str) -> Result<IsolatedRunStatus> {
+        let value = self
+            .client
+            .request(
+                Method::GET,
+                &self.session_path(&format!("/runs/{}", quote_path_segment(run_id))),
+                None,
+            )
+            .await?;
+        decode(value)
+    }
+
+    async fn run_logs(&self, run_id: &str, cursor: i64) -> Result<IsolatedRunLogs> {
+        let value = self
+            .client
+            .request(
+                Method::GET,
