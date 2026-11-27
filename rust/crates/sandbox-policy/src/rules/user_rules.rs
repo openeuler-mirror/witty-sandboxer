@@ -472,3 +472,62 @@ fn clean_rule(
         )?;
         cleaned.grant = grant;
     }
+
+    // 登记新主键，后续条目不能与其冲突。
+    match kind {
+        "pattern" => reserved.patterns.insert(identity),
+        "command_prefix" => reserved.prefixes.insert(identity),
+        _ => reserved.names.insert(identity),
+    };
+    Some(cleaned)
+}
+
+/// 扩展安全命令名单（对应 `_extend_names`）。
+fn extend_names(
+    document: &serde_yaml::Mapping,
+    key: &str,
+    reserved: &mut Reserved,
+    target: &mut HashSet<String>,
+) {
+    for (index, raw) in section_items(document, key).into_iter().enumerate() {
+        let where_ = format!("{key}[{index}]");
+        let name = match raw.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => name.to_string(),
+            None => {
+                warn(&format!("{where_} 必须是非空字符串，已忽略"));
+                continue;
+            }
+        };
+        if reserved.name_conflicts(&name) {
+            warn(&format!("忽略 {where_}：{name:?} 与内置规则冲突"));
+            continue;
+        }
+        target.insert(name.clone());
+        reserved.names.insert(name);
+    }
+}
+
+/// 扩展 Shell 操作符（对应 `_extend_operators`）。
+fn extend_operators(
+    document: &serde_yaml::Mapping,
+    key: &str,
+    reserved: &mut Reserved,
+    target: &mut HashSet<String>,
+) {
+    for (index, raw) in section_items(document, key).into_iter().enumerate() {
+        let where_ = format!("{key}[{index}]");
+        let operator = match raw.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(operator) => operator.to_string(),
+            None => {
+                warn(&format!("{where_} 必须是非空字符串，已忽略"));
+                continue;
+            }
+        };
+        if reserved.operators.contains(&operator) {
+            warn(&format!("忽略 {where_}：{operator:?} 与内置规则冲突"));
+            continue;
+        }
+        target.insert(operator.clone());
+        reserved.operators.insert(operator);
+    }
+}
