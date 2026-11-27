@@ -139,3 +139,50 @@ impl SandboxesSync for BlockingSandboxes {
     fn list_sandboxes(&self, filter: SandboxFilter) -> Result<PagedSandboxInfos> {
         block_on(self.inner.list_sandboxes(filter))
     }
+
+    fn patch_sandbox_metadata(
+        &self,
+        sandbox_id: &str,
+        patch: HashMap<String, Option<String>>,
+    ) -> Result<SandboxInfo> {
+        block_on(self.inner.patch_sandbox_metadata(sandbox_id, patch))
+    }
+
+    fn get_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint> {
+        block_on(self.inner.get_sandbox_endpoint(sandbox_id, port, use_server_proxy))
+    }
+
+    fn get_signed_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        expires: i64,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint> {
+        block_on(
+            self.inner
+                .get_signed_sandbox_endpoint(sandbox_id, port, expires, use_server_proxy),
+        )
+    }
+
+    fn pause_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.pause_sandbox(sandbox_id))
+    }
+
+    fn resume_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.resume_sandbox(sandbox_id))
+    }
+
+    fn renew_sandbox_expiration(
+        &self,
+        sandbox_id: &str,
+        new_expiration_time: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse> {
+        block_on(
+            self.inner
+                .renew_sandbox_expiration(sandbox_id, new_expiration_time),
