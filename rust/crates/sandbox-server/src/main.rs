@@ -80,3 +80,44 @@ fn cors_layer() -> CorsLayer {
 
 /// Build the application router (root + `/v1`), matching the Python include order.
 fn build_app(config: &'static AppConfig, provider: Option<Arc<dyn TenantProvider>>) -> Router {
+    let app = Router::new()
+        .route("/health", get(health_check))
+        .route("/version", get(version_info))
+        .merge(api::router())
+        .merge(api::v1_router())
+        // Unmatched paths return the standard error envelope.
+        .fallback(any(|| async {
+            (
+                axum::http::StatusCode::NOT_FOUND,
+                Json(json!({
+                    "code": "GENERAL::NOT_FOUND",
+                    "message": "Not Found"
+                })),
+            )
+        }))
+        .layer(cors_layer());
+
+    middleware::apply_layers(app, config, provider)
+}
+
+async fn shutdown_signal() {
+    if let Err(err) = tokio::signal::ctrl_c().await {
+        tracing::error!(error = %err, "failed to install Ctrl+C handler");
+        return;
+    }
+    tracing::info!("shutdown signal received");
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    if cli::dispatch(&cli).map_err(|e| -> Box<dyn std::error::Error> { e.into() })? {
+        return Ok(());
+    }
+
+    let loaded = load_config(cli.config.as_deref())?;
+    configure_logging(&loaded.log);
+    validate_tenant_config(&loaded)?;
+    loaded.validate()?;
+
+    let tenant_provider = build_tenant_provider(&loaded);
