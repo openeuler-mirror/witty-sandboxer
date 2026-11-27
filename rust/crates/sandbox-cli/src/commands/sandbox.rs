@@ -308,3 +308,65 @@ fn renew(ctx: &ClientContext, args: RenewArgs) -> Result<(), String> {
     let id = ctx.resolve_sandbox_id(&args.sandbox_id);
     let timeout = parse_duration(&args.timeout)?;
     let response = ctx
+        .manager()
+        .map_err(sdk_err)?
+        .renew_sandbox(&id, timeout)
+        .map_err(sdk_err)?;
+    ctx.output.print_dict(&serde_json::json!({
+        "sandbox_id": id,
+        "expires_at": response.expires_at.to_rfc3339(),
+    }));
+    Ok(())
+}
+
+fn endpoint(ctx: &ClientContext, args: EndpointArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let sandbox = sandbox_sdk::sync::sandbox::SandboxSync::connect(
+        &id,
+        Some(ctx.connection_config()),
+        DEFAULT_READY_TIMEOUT,
+        Duration::from_millis(200),
+        true,
+    )
+    .map_err(sdk_err)?;
+    let endpoint = sandbox.get_endpoint(args.port).map_err(sdk_err)?;
+    ctx.output.print_dict(&to_json(&endpoint));
+    Ok(())
+}
+
+fn health(ctx: &ClientContext, args: GetArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let sandbox = sandbox_sdk::sync::sandbox::SandboxSync::connect(
+        &id,
+        Some(ctx.connection_config()),
+        DEFAULT_READY_TIMEOUT,
+        Duration::from_millis(200),
+        true,
+    )
+    .map_err(sdk_err)?;
+    let healthy = sandbox.is_healthy();
+    ctx.output.print_dict(&serde_json::json!({
+        "sandbox_id": id,
+        "healthy": healthy,
+    }));
+    Ok(())
+}
+
+fn metrics(ctx: &ClientContext, args: GetArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let sandbox = sandbox_sdk::sync::sandbox::SandboxSync::connect(
+        &id,
+        Some(ctx.connection_config()),
+        DEFAULT_READY_TIMEOUT,
+        Duration::from_millis(200),
+        true,
+    )
+    .map_err(sdk_err)?;
+    let metrics = sandbox.get_metrics().map_err(sdk_err)?;
+    ctx.output
+        .print_dict(&serde_json::to_value(&metrics).unwrap_or_default());
+    Ok(())
+}
