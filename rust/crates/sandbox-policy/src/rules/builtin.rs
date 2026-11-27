@@ -59,3 +59,64 @@ pub fn destructive_rules() -> Vec<Rule> {
             reason: Some("删除系统关键目录".to_string()),
             ..Default::default()
         },
+        Rule {
+            command: Some("dd".to_string()),
+            args_contain: Some(
+                [
+                    "of=/dev/sd",
+                    "of=/dev/nvme",
+                    "of=/dev/hd",
+                    "of=/dev/vd",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            ),
+            reason: Some("写入块设备".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("kill".to_string()),
+            args_contain: Some(vec!["-9 -1".to_string(), "-KILL -1".to_string()]),
+            reason: Some("杀死所有进程".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("kill".to_string()),
+            target_in: Some(vec!["1".to_string()]),
+            reason: Some("杀死 init 进程".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            pattern: Some(":(){ :|:& };:".to_string()),
+            reason: Some("Fork 炸弹".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            pattern: Some(":(){ :|:".to_string()),
+            reason: Some("Fork 炸弹变种".to_string()),
+            ..Default::default()
+        },
+    ]
+}
+
+/// 危险命令 - 沙箱执行（cwd + /tmp 可写，禁止网络）。
+pub fn dangerous_rules() -> Vec<Rule> {
+    vec![
+        Rule {
+            command: Some("rm".to_string()),
+            first_arg_in: Some(
+                ["-f", "-rf", "-fr", "-r"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            reason: Some("删除文件或目录".to_string()),
+            ..Default::default()
+        },
+        cmd_rule("chmod", "修改文件权限"),
+        cmd_rule("chown", "修改文件归属"),
+        Rule {
+            command: Some("find".to_string()),
+            args_contain: Some(
+                ["-delete", "-exec", "-execdir", "-ok", "-okdir"]
