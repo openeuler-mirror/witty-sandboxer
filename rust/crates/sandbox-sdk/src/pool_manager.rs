@@ -37,3 +37,41 @@ pub fn destroy_sync<S: PoolStateStore>(
         if options.delete_sandboxes && !kill_sandbox(&entry.sandbox_id) {
             result.incomplete += 1;
         } else {
+            result.reclaimed += 1;
+        }
+    }
+    if options.delete_state {
+        store.clear_pool_state(pool_name);
+    }
+    if result.incomplete > 0 {
+        return Err(PoolDestroyIncompleteException::new(format!(
+            "{} sandboxes could not be deleted",
+            result.incomplete
+        ))
+        .into());
+    }
+    store.mark_destroyed(pool_name, owner_id, PoolDestroyState::Destroyed);
+    result.destroyed = 1;
+    Ok(result)
+}
+
+/// Async destroy helper mirroring [`destroy_sync`].
+pub async fn destroy_async<S: AsyncPoolStateStore>(
+    store: &S,
+    config: &PoolConfig,
+    owner_id: &str,
+    options: &PoolDestroyOptions,
+    kill_sandbox: &(dyn Fn(String) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send>> + Send + Sync),
+) -> Result<PoolDestroyResult> {
+    validate_destroy_options(options)?;
+    let pool_name = &config.spec.pool_name;
+    if store.get_destroy_state(pool_name).await == PoolDestroyState::Destroyed {
+        return Ok(PoolDestroyResult::default());
+    }
+    store.begin_destroy(pool_name, owner_id).await;
+
+    let mut result = PoolDestroyResult::default();
+    let entries = store.snapshot_idle_entries(pool_name).await;
+    for entry in entries {
+        store.remove_idle(pool_name, &entry.sandbox_id).await;
+        if options.delete_sandboxes && !kill_sandbox(entry.sandbox_id.clone()).await {
