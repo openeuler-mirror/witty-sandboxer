@@ -42,3 +42,47 @@ impl LegacyJsonSseNormalizer {
             if trimmed.is_empty() {
                 return String::new();
             }
+            self.decided = true;
+            // Bare `{` / `[` means a legacy JSON frame, not a `field: value` line.
+            self.legacy = trimmed.starts_with('{') || trimmed.starts_with('[');
+        }
+        if !self.legacy {
+            return std::mem::take(&mut self.buffer);
+        }
+        let mut out = String::new();
+        while let Some(index) = self.buffer.find('\n') {
+            let line = self.buffer[..index].trim_end_matches('\r').to_string();
+            self.buffer.drain(..=index);
+            if line.trim().is_empty() {
+                continue;
+            }
+            out.push_str("data: ");
+            out.push_str(&line);
+            out.push('\n');
+        }
+        out
+    }
+
+    /// Flush any trailing buffered legacy frame.
+    pub fn finish(&mut self) -> String {
+        if self.legacy && !self.buffer.trim().is_empty() {
+            let line = self.buffer.trim().to_string();
+            self.buffer.clear();
+            return format!("data: {line}\n");
+        }
+        std::mem::take(&mut self.buffer)
+    }
+}
+
+/// Parse a complete SSE block (`\n\n`-delimited) into an [`SseEvent`].
+pub fn parse_sse_block(block: &str) -> SseEvent {
+    let mut event = SseEvent::default();
+    let mut data_lines: Vec<&str> = Vec::new();
+    for line in block.lines() {
+        if line.starts_with(':') || line.trim().is_empty() {
+            continue;
+        }
+        let (field, value) = match line.split_once(':') {
+            Some((field, value)) => (field, value.strip_prefix(' ').unwrap_or(value)),
+            None => (line, ""),
+        };
