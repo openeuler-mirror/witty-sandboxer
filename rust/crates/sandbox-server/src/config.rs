@@ -323,3 +323,57 @@ fn dirs_home() -> PathBuf {
 
 fn apply_env_overrides(config: &mut AppConfig) {
     if let Ok(key) = std::env::var(API_KEY_ENV_VAR) {
+        if !key.trim().is_empty() {
+            config.server.api_key = Some(key);
+        }
+    }
+    if let Ok(dsn) = std::env::var(POSTGRESQL_DSN_ENV_VAR) {
+        if !dsn.trim().is_empty() {
+            config.store.postgresql_dsn = Some(dsn);
+        }
+    }
+}
+
+/// Load configuration from TOML, applying environment overrides.
+///
+/// Missing config file yields defaults (mirrors the Python loader, which only
+/// applies overrides on top of defaults).
+pub fn load_config(path: Option<&Path>) -> Result<AppConfig, ConfigError> {
+    let config_path = resolve_config_path(path);
+    let mut config = if config_path.exists() {
+        let raw = std::fs::read_to_string(&config_path)?;
+        toml::from_str::<AppConfig>(&raw)?
+    } else {
+        AppConfig::default()
+    };
+    apply_env_overrides(&mut config);
+    config.validate()?;
+    Ok(config)
+}
+
+static GLOBAL_CONFIG: OnceLock<AppConfig> = OnceLock::new();
+
+/// Process-wide config singleton, loaded on first use (`get_config`).
+pub fn get_config() -> &'static AppConfig {
+    GLOBAL_CONFIG.get_or_init(|| load_config(None).unwrap_or_default())
+}
+
+/// Initialise the singleton with an already-loaded config.
+pub fn set_config(config: AppConfig) -> Result<(), AppConfig> {
+    GLOBAL_CONFIG.set(config)
+}
+
+/// The path the config would be loaded from (`get_config_path`).
+pub fn get_config_path() -> PathBuf {
+    resolve_config_path(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_runtime_is_docker() {
+        assert_eq!(AppConfig::default().runtime.runtime_type, "docker");
+    }
+}
