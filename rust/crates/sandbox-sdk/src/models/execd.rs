@@ -52,3 +52,57 @@ impl ExecutionLogs {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecutionComplete {
+    pub timestamp: i64,
+    pub execution_time_in_millis: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExecutionInit {
+    pub id: String,
+    pub timestamp: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Execution {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution_count: Option<i64>,
+    #[serde(default)]
+    pub result: Vec<ExecutionResult>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<ExecutionError>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub complete: Option<ExecutionComplete>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(default)]
+    pub logs: ExecutionLogs,
+}
+
+impl Execution {
+    pub fn add_result(&mut self, result: ExecutionResult) {
+        self.result.push(result);
+    }
+
+    /// Combined stdout and result text, trailing newlines stripped per chunk.
+    pub fn text(&self) -> String {
+        let mut chunks: Vec<String> = Vec::new();
+        for msg in &self.logs.stdout {
+            chunks.push(msg.text.trim_end_matches('\n').to_string());
+        }
+        for res in &self.result {
+            if let Some(text) = &res.text {
+                chunks.push(text.trim_end_matches('\n').to_string());
+            }
+        }
+        chunks.join("\n")
+    }
+}
+
+impl std::fmt::Display for Execution {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut parts: Vec<String> = Vec::new();
+        if !self.logs.stdout.is_empty() || !self.result.is_empty() {
