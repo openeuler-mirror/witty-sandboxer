@@ -26,3 +26,30 @@ pub enum Verb {
         /// 输出 JSON
         #[arg(long)]
         json: bool,
+    },
+    /// 生成 linux-sandbox 策略
+    Policy {
+        /// 要执行的 shell 命令
+        command: String,
+        /// 命令的工作目录（绝对路径）
+        #[arg(long)]
+        cwd: String,
+    },
+}
+
+/// 命令行主入口，返回进程退出码。
+pub fn run() -> i32 {
+    let cli = Cli::parse();
+    match cli.verb {
+        Verb::Classify { command, json } => {
+            run_classify(&command, json);
+            0
+        }
+        Verb::Policy { command, cwd } => {
+            run_policy(&command, &cwd);
+            0
+        }
+    }
+}
+
+fn run_classify(command: &str, as_json: bool) {
