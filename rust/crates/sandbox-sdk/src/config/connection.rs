@@ -45,3 +45,49 @@ pub struct ConnectionConfig {
     #[serde(default = "default_user_agent")]
     pub user_agent: String,
     #[serde(default)]
+    pub headers: HashMap<String, String>,
+    #[serde(default)]
+    pub retry_policy: RetryPolicy,
+    #[serde(default)]
+    pub use_server_proxy: bool,
+    #[serde(default = "default_endpoint_cache_ttl", with = "duration_secs")]
+    pub endpoint_cache_ttl: Duration,
+    #[serde(default = "default_endpoint_cache_size")]
+    pub endpoint_cache_size: usize,
+    #[serde(default)]
+    pub endpoint_cache_disabled: bool,
+    #[serde(default)]
+    pub disable_metrics: bool,
+    #[serde(default)]
+    pub enable_tracing: bool,
+    /// True when the SDK built the shared HTTP client.
+    #[serde(skip)]
+    pub owns_transport: bool,
+    /// Shared HTTP client (the Rust equivalent of `httpx.AsyncBaseTransport`).
+    #[serde(skip)]
+    pub client: Option<reqwest::Client>,
+}
+
+mod duration_secs {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(d: &Duration, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_f64(d.as_secs_f64())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
+        let secs = f64::deserialize(d)?;
+        Ok(Duration::from_secs_f64(secs.max(0.0)))
+    }
+}
+
+impl Default for ConnectionConfig {
+    fn default() -> Self {
+        let mut headers = HashMap::new();
+        client_ip::apply_client_ip(&mut headers);
+        Self {
+            api_key: None,
+            domain: None,
+            protocol: default_protocol(),
