@@ -175,3 +175,62 @@ type = ""
 network_mode = ""
 # Address sandbox ports are published on.
 publish_host = ""
+# execd port allocation range.
+execd_port_start = ""
+execd_port_end = ""
+# Default sandbox image.
+image = ""
+# Allowed host paths for bind mounts.
+host_path_allowlist = []
+
+[egress]
+# Egress rule rendering mode: dns | dns+nft.
+mode = ""
+# OTLP collector endpoint for egress telemetry.
+otlp_endpoint = ""
+
+[kubernetes]
+# Namespace for sandbox workloads.
+namespace = ""
+# Kubeconfig path (ignored when in_cluster = true).
+kubeconfig = ""
+# Use in-cluster service account credentials.
+in_cluster = ""
+# Workload backend: batchsandbox | agent-sandbox.
+workload_provider = ""
+# Ingress mode: direct | gateway.
+ingress_mode = ""
+
+[store]
+# Snapshot store backend: sqlite | postgresql.
+backend = ""
+# PostgreSQL DSN (required when backend = postgresql).
+postgresql_dsn = ""
+# Connection pool size.
+pool_size = ""
+
+[tenants]
+# Tenant provider: file | http.
+provider = ""
+# Remote tenant service endpoint (provider = http).
+endpoint = ""
+# Maximum tolerated cache staleness in seconds.
+max_stale_seconds = ""
+# HTTP timeout in seconds.
+timeout_seconds = ""
+# Optional auth header/token for the remote tenant service.
+auth_header = ""
+auth_token = ""
+# Local tenant config file (provider = file).
+config_file = ""
+
+[log]
+# Log level.
+level = ""
+# Application log file path (rotating).
+file_path = ""
+# Access log file path (rotating).
+access_file_path = ""
+# Rotation size threshold in bytes.
+max_bytes = ""
+# Number of rotated files to retain.
