@@ -1,0 +1,55 @@
+//! TOML config model, defaults, and validation (`config.py`).
+//!
+//! The Python module uses pydantic for field validation. The Rust port uses
+//! serde for deserialization plus explicit `validate`/`normalize` methods.
+//! Defaults intentionally mirror the Python `Field(default=...)` values.
+
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+use serde::{Deserialize, Serialize};
+
+pub const CONFIG_ENV_VAR: &str = "SANDBOX_CONFIG_PATH";
+pub const API_KEY_ENV_VAR: &str = "OPENSANDBOX_SERVER_API_KEY";
+pub const POSTGRESQL_DSN_ENV_VAR: &str = "OPENSANDBOX_STORE_POSTGRESQL_DSN";
+pub const SECURE_ACCESS_KEYS_ENV_VAR: &str = "OPENSANDBOX_SECURE_ACCESS_KEYS";
+pub const SECURE_ACCESS_ACTIVE_KEY_ENV_VAR: &str = "OPENSANDBOX_SECURE_ACCESS_ACTIVE_KEY";
+
+pub const INGRESS_MODE_DIRECT: &str = "direct";
+pub const INGRESS_MODE_GATEWAY: &str = "gateway";
+pub const GATEWAY_ROUTE_MODE_WILDCARD: &str = "wildcard";
+pub const GATEWAY_ROUTE_MODE_HEADER: &str = "header";
+pub const GATEWAY_ROUTE_MODE_URI: &str = "uri";
+pub const EGRESS_MODE_DNS: &str = "dns";
+pub const EGRESS_MODE_DNS_NFT: &str = "dns+nft";
+
+fn default_host() -> String {
+    "0.0.0.0".into()
+}
+fn default_port() -> u16 {
+    8080
+}
+fn default_runtime_type() -> String {
+    "docker".into()
+}
+fn default_true() -> bool {
+    true
+}
+
+/// Logging configuration (`LogConfig`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LogConfig {
+    #[serde(default)]
+    pub level: Option<String>,
+    #[serde(default)]
+    pub file_path: Option<String>,
+    #[serde(default)]
+    pub access_file_path: Option<String>,
+    #[serde(default)]
+    pub max_bytes: Option<u64>,
+    #[serde(default)]
+    pub backup_count: Option<u32>,
+}
+
+impl LogConfig {
+    pub fn resolved_file_path(&self) -> Option<String> {
