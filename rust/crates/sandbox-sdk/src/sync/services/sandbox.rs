@@ -45,3 +45,50 @@ pub trait SandboxesSync: Send + Sync {
         patch: HashMap<String, Option<String>>,
     ) -> Result<SandboxInfo>;
 
+    fn get_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint>;
+
+    fn get_signed_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        expires: i64,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint>;
+
+    fn pause_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    fn resume_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    fn renew_sandbox_expiration(
+        &self,
+        sandbox_id: &str,
+        new_expiration_time: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse>;
+
+    fn kill_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    fn create_snapshot(
+        &self,
+        sandbox_id: &str,
+        request: Option<CreateSnapshotRequest>,
+    ) -> Result<SnapshotInfo>;
+
+    fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo>;
+
+    fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos>;
+
+    fn delete_snapshot(&self, snapshot_id: &str) -> Result<()>;
+
+    fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo>;
+
+    fn get_template(&self, template_id: &str) -> Result<TemplateInfo>;
+
+    fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos>;
+
+    fn delete_template(&self, template_id: &str) -> Result<()>;
+
