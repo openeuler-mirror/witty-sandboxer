@@ -246,3 +246,65 @@ fn list(ctx: &ClientContext, args: ListArgs) -> Result<(), String> {
         .map(to_json)
         .collect::<Vec<_>>();
     ctx.output
+        .print_rows(&rows, &["id", "status", "created_at", "expires_at"]);
+    Ok(())
+}
+
+fn get(ctx: &ClientContext, args: GetArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let info = ctx
+        .manager()
+        .map_err(sdk_err)?
+        .get_sandbox_info(&id)
+        .map_err(sdk_err)?;
+    ctx.output.print_dict(&to_json(&info));
+    Ok(())
+}
+
+fn kill(ctx: &ClientContext, args: KillArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let manager = ctx.manager().map_err(sdk_err)?;
+    for sandbox_id in &args.sandbox_ids {
+        let id = ctx.resolve_sandbox_id(sandbox_id);
+        manager.kill_sandbox(&id).map_err(sdk_err)?;
+        ctx.output.success(&format!("Killed sandbox {id}"));
+    }
+    Ok(())
+}
+
+fn pause(ctx: &ClientContext, args: GetArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    ctx.manager()
+        .map_err(sdk_err)?
+        .pause_sandbox(&id)
+        .map_err(sdk_err)?;
+    ctx.output.success(&format!("Paused sandbox {id}"));
+    Ok(())
+}
+
+fn resume(ctx: &ClientContext, args: ResumeArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let timeout = match args.resume_timeout.as_deref() {
+        Some(value) => parse_duration(value)?,
+        None => DEFAULT_READY_TIMEOUT,
+    };
+    sandbox_sdk::sync::sandbox::SandboxSync::resume(
+        &id,
+        Some(ctx.connection_config()),
+        timeout,
+        Duration::from_millis(200),
+        args.skip_health_check,
+    )
+    .map_err(sdk_err)?;
+    ctx.output.success(&format!("Resumed sandbox {id}"));
+    Ok(())
+}
+
+fn renew(ctx: &ClientContext, args: RenewArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let id = ctx.resolve_sandbox_id(&args.sandbox_id);
+    let timeout = parse_duration(&args.timeout)?;
+    let response = ctx
