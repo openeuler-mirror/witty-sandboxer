@@ -110,3 +110,59 @@ impl ReadinessBudget {
                 Err(error) => {
                     if !Self::retryable(&error) {
                         return Err(error);
+                    }
+                    self.last_error = Some(error);
+                }
+            }
+            let sleep = self.interval.min(self.remaining()?);
+            tokio::time::sleep(sleep).await;
+        }
+    }
+
+    pub async fn health<F, Fut>(
+        &mut self,
+        mut action: F,
+        context: &str,
+        auth_fail_fast: bool,
+    ) -> Result<()>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<bool>>,
+    {
+        self.context = Some(context.to_string());
+        self.last_error = None;
+        loop {
+            self.attempts += 1;
+            match self.run(&mut action).await {
+                Ok(true) => return Ok(()),
+                Ok(false) => self.last_error = None,
+                Err(error) => {
+                    if auth_fail_fast && is_readiness_auth_error(&error) {
+                        return Err(error);
+                    }
+                    self.remaining()?;
+                    self.last_error = Some(error);
+                }
+            }
+            let sleep = self.interval.min(self.remaining()?);
+            tokio::time::sleep(sleep).await;
+        }
+    }
+
+    /// Blocking variant used by the sync sandbox facade.
+    pub fn run_sync<F, T>(&mut self, action: F) -> Result<T>
+    where
+        F: FnOnce() -> Result<T>,
+    {
+        self.remaining()?;
+        match action() {
+            Ok(value) => {
+                self.remaining()?;
+                Ok(value)
+            }
+            Err(error) => {
+                if self.last_error.is_none() {
+                    // `SandboxException` carries a boxed source and is not
+                    // cloneable; keep a message-level copy for timeout reports.
+                    self.last_error = Some(SandboxException::new(error.to_string()));
+                }
