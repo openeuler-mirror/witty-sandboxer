@@ -264,3 +264,56 @@ impl SandboxApiException {
         self
     }
 }
+
+impl fmt::Display for SandboxApiException {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.status_code {
+            Some(code) => write!(f, "{} (status={code})", self.inner),
+            None => self.inner.fmt(f),
+        }
+    }
+}
+
+impl std::error::Error for SandboxApiException {}
+
+impl From<SandboxApiException> for SandboxException {
+    fn from(value: SandboxApiException) -> Self {
+        value.inner
+    }
+}
+
+/// HTTP 429 failure with optional server-supplied `Retry-After`.
+#[derive(Debug)]
+pub struct SandboxRateLimitException {
+    pub inner: SandboxApiException,
+    pub retry_after: Option<std::time::Duration>,
+}
+
+impl SandboxRateLimitException {
+    pub fn new(message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            inner: SandboxApiException {
+                inner: SandboxException::new(message.clone())
+                    .with_error(SandboxError::with_message(SandboxErrorCode::RateLimit, message)),
+                status_code: Some(429),
+                response_body: None,
+            },
+            retry_after: None,
+        }
+    }
+}
+
+impl fmt::Display for SandboxRateLimitException {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.inner.fmt(f)
+    }
+}
+
+impl std::error::Error for SandboxRateLimitException {}
+
+impl From<SandboxRateLimitException> for SandboxException {
+    fn from(value: SandboxRateLimitException) -> Self {
+        value.inner.inner
+    }
+}
