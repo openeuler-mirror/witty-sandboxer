@@ -75,3 +75,41 @@ pub async fn destroy_async<S: AsyncPoolStateStore>(
     for entry in entries {
         store.remove_idle(pool_name, &entry.sandbox_id).await;
         if options.delete_sandboxes && !kill_sandbox(entry.sandbox_id.clone()).await {
+            result.incomplete += 1;
+        } else {
+            result.reclaimed += 1;
+        }
+    }
+    if options.delete_state {
+        store.clear_pool_state(pool_name).await;
+    }
+    if result.incomplete > 0 {
+        return Err(PoolDestroyIncompleteException::new(format!(
+            "{} sandboxes could not be deleted",
+            result.incomplete
+        ))
+        .into());
+    }
+    store
+        .mark_destroyed(pool_name, owner_id, PoolDestroyState::Destroyed)
+        .await;
+    result.destroyed = 1;
+    Ok(result)
+}
+
+/// Convenience wrapper bundling a store with its config.
+pub struct SandboxPoolManagerAsync {
+    pub store: Arc<dyn AsyncPoolStateStore>,
+    pub config: PoolConfig,
+    pub owner_id: String,
+}
+
+impl SandboxPoolManagerAsync {
+    pub fn new(store: Arc<dyn AsyncPoolStateStore>, config: PoolConfig) -> Self {
+        Self {
+            store,
+            config,
+            owner_id: uuid::Uuid::new_v4().to_string(),
+        }
+    }
+}
