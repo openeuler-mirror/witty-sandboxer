@@ -1,0 +1,33 @@
+//! Port of `opensandbox/adapters/factory.py`.
+//!
+//! All adapters share the `ConnectionConfig` transport so pooling, proxying and
+//! retry behaviour stay consistent across services.
+
+use std::sync::Arc;
+
+use crate::adapters::command_adapter::CommandsAdapter;
+use crate::adapters::diagnostics_adapter::DiagnosticsAdapter;
+use crate::adapters::egress_adapter::EgressAdapter;
+use crate::adapters::filesystem_adapter::FilesystemAdapter;
+use crate::adapters::health_adapter::HealthAdapter;
+use crate::adapters::isolated_adapter::IsolatedSessionsAdapter;
+use crate::adapters::metrics_adapter::MetricsAdapter;
+use crate::adapters::network_policy_adapter::NetworkPolicyAdapter;
+use crate::adapters::sandboxes_adapter::SandboxesAdapter;
+use crate::config::ConnectionConfig;
+use crate::models::sandboxes::SandboxEndpoint;
+use crate::services::command::Commands;
+use crate::services::diagnostics::Diagnostics;
+use crate::services::egress::Egress;
+use crate::services::filesystem::Filesystem;
+use crate::services::health::Health;
+use crate::services::isolated::IsolationService;
+use crate::services::metrics::Metrics;
+use crate::services::sandbox::Sandboxes;
+
+/// Factory responsible for creating service adapters.
+#[derive(Debug, Clone)]
+pub struct AdapterFactory {
+    pub connection_config: ConnectionConfig,
+}
+
