@@ -126,3 +126,67 @@ pub fn calculate_expiration_or_raise(
     timeout_seconds: i64,
 ) -> Result<DateTime<Utc>, ApiError> {
     let secs = chrono::Duration::try_seconds(timeout_seconds).ok_or_else(|| {
+        bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            format!("Sandbox timeout {timeout_seconds}s is too large to represent safely."),
+        )
+    })?;
+    created_at.checked_add_signed(secs).ok_or_else(|| {
+        bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            format!("Sandbox timeout {timeout_seconds}s is too large to represent safely."),
+        )
+    })
+}
+
+pub fn ensure_timeout_within_limit(
+    timeout_seconds: Option<i64>,
+    max_timeout_seconds: Option<i64>,
+) -> Result<(), ApiError> {
+    let Some(timeout) = timeout_seconds else {
+        return Ok(());
+    };
+    calculate_expiration_or_raise(Utc::now(), timeout)?;
+    if let Some(max) = max_timeout_seconds {
+        if timeout > max {
+            return Err(bad(
+                SandboxErrorCodes::INVALID_PARAMETER,
+                format!("Sandbox timeout {timeout}s exceeds configured maximum of {max}s."),
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Validate and normalize platform os/arch in place.
+pub fn ensure_platform_valid(platform: &mut PlatformSpec) -> Result<(), ApiError> {
+    let supported_os = ["linux", "windows"];
+    let supported_arch = ["amd64", "arm64"];
+    let os = platform.os.trim().to_lowercase();
+    let arch = platform.arch.trim().to_lowercase();
+    if !supported_os.contains(&os.as_str()) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            format!("Unsupported platform.os '{}'.", platform.os),
+        ));
+    }
+    if !supported_arch.contains(&arch.as_str()) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            format!("Unsupported platform.arch '{}'.", platform.arch),
+        ));
+    }
+    platform.os = os;
+    platform.arch = arch;
+    Ok(())
+}
+
+pub fn ensure_valid_volume_name(name: &str) -> Result<(), ApiError> {
+    if name.is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_VOLUME_NAME,
+            "Volume name cannot be empty.",
+        ));
+    }
+    if name.len() > 63 {
+        return Err(bad(
