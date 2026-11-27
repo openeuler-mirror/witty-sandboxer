@@ -362,3 +362,63 @@ pub fn permission_rules() -> Vec<Rule> {
             subcommands: Some(
                 ["get", "mod", "install"].iter().map(|s| s.to_string()).collect(),
             ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("gem".to_string()),
+            subcommands: Some(
+                ["install", "update"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("bundle".to_string()),
+            subcommands: Some(
+                ["install", "update"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("curl".to_string()),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("wget".to_string()),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("git".to_string()),
+            subcommands: Some(
+                ["clone", "fetch", "pull", "push"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+    ]
+}
