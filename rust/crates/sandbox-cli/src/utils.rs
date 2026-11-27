@@ -27,3 +27,32 @@ pub fn parse_duration(value: &str) -> Result<Duration, String> {
         .captures(value)
         .filter(|caps| !caps.get(0).map(|m| m.as_str().is_empty()).unwrap_or(true))
         .ok_or_else(|| format!("Invalid duration '{value}'. Use format like 10m, 1h30m, 90s."))?;
+    let part = |name: &str| -> u64 {
+        caps.name(name)
+            .and_then(|m| m.as_str().parse::<u64>().ok())
+            .unwrap_or(0)
+    };
+    Ok(Duration::from_secs(
+        part("hours") * 3600 + part("minutes") * 60 + part("seconds"),
+    ))
+}
+
+/// Parse a duration or the literal `none` (no automatic timeout).
+pub fn parse_nullable_duration(value: &str) -> Result<Option<Duration>, String> {
+    if value.trim().eq_ignore_ascii_case("none") {
+        return Ok(None);
+    }
+    parse_duration(value).map(Some)
+}
+
+/// Parse a single `KEY=VALUE` token.
+pub fn parse_key_value(value: &str) -> Result<(String, String), String> {
+    match value.split_once('=') {
+        Some((key, val)) => Ok((key.to_string(), val.to_string())),
+        None => Err(format!("Expected KEY=VALUE format, got '{value}'")),
+    }
+}
+
+/// Parse repeated `KEY=VALUE` tokens into a map.
+pub fn parse_key_values(values: &[String]) -> Result<HashMap<String, String>, String> {
+    let mut out = HashMap::new();
