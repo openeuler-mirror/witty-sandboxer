@@ -156,3 +156,55 @@ impl Commands for CommandsAdapter {
         ensure_success(response).await.map(|_| ())
     }
 
+    async fn get_command_status(&self, execution_id: &str) -> Result<CommandStatus> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            Method::GET,
+            self.url(&format!("/command/{execution_id}/status")),
+            &self.config.retry_policy,
+            self.headers(),
+            None,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        parse_json(response).await
+    }
+
+    async fn get_background_command_logs(
+        &self,
+        execution_id: &str,
+        cursor: Option<i64>,
+    ) -> Result<CommandLogs> {
+        let client = require_client(&self.config)?;
+        let suffix = match cursor {
+            Some(cursor) => format!("/command/{execution_id}/logs?cursor={cursor}"),
+            None => format!("/command/{execution_id}/logs"),
+        };
+        let response = send_request(
+            &client,
+            Method::GET,
+            self.url(&suffix),
+            &self.config.retry_policy,
+            self.headers(),
+            None,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        parse_json(response).await
+    }
+
+    async fn create_session(&self, working_directory: Option<&str>) -> Result<String> {
+        let client = require_client(&self.config)?;
+        let body = working_directory
+            .map(|dir| serde_json::json!({ "workingDirectory": dir }))
+            .unwrap_or_else(|| serde_json::json!({}));
+        let response = send_request(
+            &client,
+            Method::POST,
+            self.url("/session"),
+            &self.config.retry_policy,
+            self.headers(),
+            Some(body),
+        )
+        .await?;
