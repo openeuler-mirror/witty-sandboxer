@@ -116,3 +116,62 @@ pub fn copy_example_config(
         ));
     }
 
+    // TODO(rust-rewrite): resolve packaged example resources. The Python build
+    // ships them via `importlib.resources` under `opensandbox_server.examples`;
+    // the Rust port reads them next to the executable / from `assets/`.
+    let src = Path::new("opensandbox_server/examples").join(filename);
+    if !src.is_file() {
+        return Err(format!("Missing packaged example config template: {filename}"));
+    }
+    std::fs::copy(&src, &dest_path).map_err(|e| e.to_string())?;
+    Ok(dest_path)
+}
+
+/// Render the full config skeleton with placeholder values
+/// (`render_full_config`).
+///
+/// Python introspects the pydantic models to emit every field with its
+/// description. The Rust port emits a static skeleton derived from `AppConfig`
+/// so users must fill in explicit values.
+pub fn render_full_config(destination: Option<&Path>, force: bool) -> Result<PathBuf, String> {
+    let dest_path = destination
+        .map(Path::to_path_buf)
+        .unwrap_or_else(default_config_path);
+    if let Some(parent) = dest_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    if dest_path.exists() && !force {
+        return Err(format!(
+            "Config file already exists at {}. Use --force to overwrite.",
+            dest_path.display()
+        ));
+    }
+
+    let content = r#"# Generated from OpenSandbox config schema. Remove sections you do not use.
+
+[server]
+# Bind address for the lifecycle API.
+host = ""
+# TCP port for the lifecycle API.
+port = ""
+# API key required on every lifecycle request.
+api_key = ""
+# Advertised endpoint IP used when building sandbox endpoints.
+eip = ""
+# Maximum sandbox TTL in seconds.
+max_sandbox_timeout_seconds = ""
+# Size of the blocking worker pool.
+thread_pool_size = ""
+# Uvicorn-equivalent keep-alive and graceful shutdown timeouts.
+timeout_keep_alive = ""
+timeout_graceful_shutdown = ""
+
+[runtime]
+# Container runtime backend: docker | kubernetes.
+type = ""
+
+[docker]
+# Docker network mode used for sandboxes.
+network_mode = ""
+# Address sandbox ports are published on.
+publish_host = ""
