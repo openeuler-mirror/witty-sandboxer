@@ -49,3 +49,54 @@ impl IsolatedClient {
         path: &str,
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            method,
+            self.url(path),
+            &self.config.retry_policy,
+            self.headers(),
+            body,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        parse_json(response).await
+    }
+
+    async fn run_stream(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+        handlers: Option<ExecutionHandlers>,
+    ) -> Result<Execution> {
+        use futures::StreamExt;
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            Method::POST,
+            self.url(path),
+            &self.config.retry_policy,
+            self.headers(),
+            Some(body),
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        let mut dispatcher =
+            ExecutionEventDispatcher::new(ExecutionConverter::new_execution(), handlers);
+        let mut normalizer = LegacyJsonSseNormalizer::new();
+        let mut buffer = String::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk
+                .map_err(|error| SandboxException::new(format!("stream error: {error}")))?;
+            buffer.push_str(&normalizer.feed(&String::from_utf8_lossy(&chunk)));
+            for event in crate::adapters::sse::drain_events(&mut buffer) {
+                let node = ExecutionConverter::parse_event_node(&event.data)?;
+                dispatcher.dispatch(node).await;
+            }
+        }
+        Ok(dispatcher.execution)
+    }
