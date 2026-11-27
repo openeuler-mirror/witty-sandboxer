@@ -59,3 +59,33 @@ impl SandboxPoolSync {
     pub fn acquire(&self, policy: AcquirePolicy) -> Result<SandboxSync> {
         block_on(self.inner.acquire(policy)).map(SandboxSync::from_async)
     }
+
+    /// Acquire and return the async handle directly.
+    pub fn acquire_async(&self, policy: AcquirePolicy) -> Result<Sandbox> {
+        block_on(self.inner.acquire(policy))
+    }
+
+    pub fn resize(&self, max_idle: usize) -> Result<()> {
+        block_on(self.inner.resize(max_idle))
+    }
+
+    pub fn release_all_idle(&self) -> Result<u32> {
+        block_on(self.inner.release_all_idle())
+    }
+
+    pub fn release_all_idle_parallel(&self, max_workers: usize) -> Result<u32> {
+        block_on(self.inner.release_all_idle_parallel(max_workers))
+    }
+
+    pub fn snapshot(&self) -> PoolSnapshot {
+        block_on(self.inner.snapshot())
+    }
+
+    pub fn snapshot_idle_entries(&self) -> Vec<IdleEntry> {
+        block_on(self.inner.snapshot_idle_entries())
+    }
+
+    pub fn shutdown(&self, graceful: bool) -> Result<()> {
+        block_on(self.inner.shutdown(graceful))
+    }
+}
