@@ -158,3 +158,56 @@ macro_rules! simple_exception {
             }
         }
 
+        impl Default for $name {
+            fn default() -> Self {
+                Self::new($default)
+            }
+        }
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+
+        impl std::error::Error for $name {}
+
+        impl From<$name> for SandboxException {
+            fn from(value: $name) -> Self {
+                value.0
+            }
+        }
+    };
+}
+
+simple_exception!(
+    SandboxInternalException,
+    SandboxErrorCode::InternalUnknownError,
+    "internal error"
+);
+simple_exception!(
+    SandboxTimeoutException,
+    SandboxErrorCode::Timeout,
+    "request timed out"
+);
+simple_exception!(
+    SandboxConnectionException,
+    SandboxErrorCode::Connection,
+    "connection error"
+);
+simple_exception!(
+    SandboxUnhealthyException,
+    SandboxErrorCode::Unhealthy,
+    "sandbox is unhealthy"
+);
+simple_exception!(
+    SandboxReadyTimeoutException,
+    SandboxErrorCode::ReadyTimeout,
+    "sandbox readiness timed out"
+);
+simple_exception!(
+    InvalidArgumentException,
+    SandboxErrorCode::InvalidArgument,
+    "invalid argument"
+);
+simple_exception!(
