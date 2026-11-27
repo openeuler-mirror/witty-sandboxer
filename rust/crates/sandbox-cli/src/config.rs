@@ -52,3 +52,57 @@ struct ConnectionSection {
     #[serde(default)]
     request_timeout: Option<i64>,
     #[serde(default)]
+    use_server_proxy: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct OutputSection {
+    #[serde(default)]
+    color: Option<bool>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+struct DefaultsSection {
+    #[serde(default)]
+    image: Option<String>,
+    #[serde(default)]
+    timeout: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct FileConfig {
+    #[serde(default)]
+    connection: ConnectionSection,
+    #[serde(default)]
+    output: OutputSection,
+    #[serde(default)]
+    defaults: DefaultsSection,
+}
+
+/// Load and parse the TOML config file (empty when missing or malformed).
+pub fn load_config_file(config_path: Option<&Path>) -> FileConfig {
+    let path = config_path
+        .map(Path::to_path_buf)
+        .unwrap_or_else(default_config_path);
+    if !path.exists() {
+        return FileConfig::default();
+    }
+    match std::fs::read_to_string(&path) {
+        Ok(raw) => toml::from_str(&raw).unwrap_or_default(),
+        Err(_) => FileConfig::default(),
+    }
+}
+
+/// CLI flag values forwarded into [`resolve_config`].
+#[derive(Debug, Clone, Default)]
+pub struct CliOverrides {
+    pub api_key: Option<String>,
+    pub domain: Option<String>,
+    pub protocol: Option<String>,
+    pub request_timeout: Option<i64>,
+    pub use_server_proxy: Option<bool>,
+    pub config_path: Option<PathBuf>,
+}
+
+/// Flat, resolved configuration shared by every command.
+#[derive(Debug, Clone)]
