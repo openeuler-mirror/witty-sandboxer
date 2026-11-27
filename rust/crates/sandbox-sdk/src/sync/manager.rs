@@ -37,3 +37,41 @@ impl SandboxManagerSync {
     pub fn as_async(&self) -> &SandboxManager {
         &self.inner
     }
+
+    pub fn connection_config(&self) -> &ConnectionConfig {
+        self.inner.connection_config()
+    }
+
+    pub fn create(&self, mut options: SandboxCreateOptions) -> Result<SandboxSync> {
+        options.connection_config = Some(self.inner.connection_config().clone());
+        block_on(self.inner.create(options)).map(SandboxSync::from_async)
+    }
+
+    pub fn create_from_params(&self, params: CreateSandboxParams) -> Result<String> {
+        block_on(self.inner.create_from_params(params))
+    }
+
+    pub fn list_sandbox_infos(&self, filter: SandboxFilter) -> Result<PagedSandboxInfos> {
+        block_on(self.inner.list_sandbox_infos(filter))
+    }
+
+    pub fn get_sandbox_info(&self, sandbox_id: &str) -> Result<SandboxInfo> {
+        block_on(self.inner.get_sandbox_info(sandbox_id))
+    }
+
+    pub fn get_diagnostic_logs(
+        &self,
+        sandbox_id: &str,
+        scope: &str,
+    ) -> Result<DiagnosticContent> {
+        block_on(self.inner.get_diagnostic_logs(sandbox_id, scope))
+    }
+
+    pub fn get_diagnostic_events(
+        &self,
+        sandbox_id: &str,
+        scope: &str,
+    ) -> Result<DiagnosticContent> {
+        block_on(self.inner.get_diagnostic_events(sandbox_id, scope))
+    }
+
