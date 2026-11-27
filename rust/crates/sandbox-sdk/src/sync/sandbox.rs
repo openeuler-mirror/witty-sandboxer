@@ -198,3 +198,52 @@ impl SandboxSync {
 
     pub fn patch_metadata(
         &self,
+        patch: HashMap<String, Option<String>>,
+    ) -> Result<SandboxInfo> {
+        block_on(self.inner.patch_metadata(patch))
+    }
+
+    pub fn create_snapshot(&self, name: Option<String>) -> Result<SnapshotInfo> {
+        block_on(self.inner.create_snapshot(name))
+    }
+
+    pub fn get_egress_policy(&self) -> Result<NetworkPolicy> {
+        block_on(self.inner.get_egress_policy())
+    }
+
+    pub fn patch_egress_rules(&self, rules: Vec<NetworkRule>) -> Result<()> {
+        block_on(self.inner.patch_egress_rules(rules))
+    }
+
+    pub fn delete_egress_rules(&self, targets: Vec<String>) -> Result<()> {
+        block_on(self.inner.delete_egress_rules(targets))
+    }
+
+    pub fn pause(&self) -> Result<()> {
+        block_on(self.inner.pause())
+    }
+
+    pub fn kill(&self) -> Result<()> {
+        block_on(self.inner.kill())
+    }
+
+    pub fn destroy(&self) -> Result<()> {
+        block_on(self.inner.destroy())
+    }
+
+    pub fn close(&self) -> Result<()> {
+        block_on(self.inner.close())
+    }
+
+    pub fn is_healthy(&self) -> bool {
+        block_on(self.inner.is_healthy())
+    }
+
+    pub fn check_ready(
+        &self,
+        timeout: Duration,
+        polling_interval: Duration,
+    ) -> Result<()> {
+        block_on(self.inner.check_ready(timeout, polling_interval))
+    }
+}
