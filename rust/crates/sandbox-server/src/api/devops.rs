@@ -86,3 +86,47 @@ fn deprecated_plain_text(content: String) -> Response {
 
 pub async fn get_sandbox_logs(
     Path(sandbox_id): Path<String>,
+    Query(q): Query<LogsQuery>,
+) -> Result<Response, ApiError> {
+    if let Some(scope) = q.scope {
+        let result = sandbox_service().get_sandbox_log_diagnostics(&sandbox_id, &scope)?;
+        return Ok(diagnostic_inline_response(result));
+    }
+    let text = sandbox_service().get_sandbox_logs(
+        &sandbox_id,
+        q.tail,
+        q.since.as_deref(),
+        q.container.as_deref(),
+    )?;
+    Ok(deprecated_plain_text(text))
+}
+
+pub async fn get_sandbox_inspect(Path(sandbox_id): Path<String>) -> Result<Response, ApiError> {
+    let text = sandbox_service().get_sandbox_inspect(&sandbox_id)?;
+    Ok((StatusCode::OK, text).into_response())
+}
+
+pub async fn get_sandbox_events(
+    Path(sandbox_id): Path<String>,
+    Query(q): Query<EventsQuery>,
+) -> Result<Response, ApiError> {
+    if let Some(scope) = q.scope {
+        let result = sandbox_service().get_sandbox_event_diagnostics(&sandbox_id, &scope)?;
+        return Ok(diagnostic_inline_response(result));
+    }
+    let text = sandbox_service().get_sandbox_events(&sandbox_id, q.limit)?;
+    Ok(deprecated_plain_text(text))
+}
+
+pub async fn get_sandbox_diagnostics_summary(
+    Path(sandbox_id): Path<String>,
+    Query(q): Query<SummaryQuery>,
+) -> Result<Response, ApiError> {
+    let mut sections: Vec<String> = Vec::new();
+    sections.push("=".repeat(72));
+    sections.push("SANDBOX DIAGNOSTICS SUMMARY".to_string());
+    sections.push(format!("Sandbox ID: {sandbox_id}"));
+    sections.push("=".repeat(72));
+
+    sections.push(String::new());
+    sections.push("-".repeat(40));
