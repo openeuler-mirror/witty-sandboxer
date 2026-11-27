@@ -181,3 +181,48 @@ fn render_cell(value: &Value) -> String {
         Value::String(s) => s.clone(),
         other => other.to_string(),
     }
+}
+
+/// Emit a YAML subset (maps, sequences, scalars) with two-space indentation.
+fn to_yaml(value: &Value, indent: usize) -> String {
+    let pad = " ".repeat(indent);
+    match value {
+        Value::Object(map) => map
+            .iter()
+            .map(|(k, v)| match v {
+                Value::Object(_) | Value::Array(_) if !is_empty_container(v) => {
+                    format!("{pad}{k}:\n{}", to_yaml(v, indent + 2))
+                }
+                _ => format!("{pad}{k}: {}", scalar(v)),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Value::Array(items) => items
+            .iter()
+            .map(|item| match item {
+                Value::Object(_) | Value::Array(_) if !is_empty_container(item) => {
+                    format!("{pad}-\n{}", to_yaml(item, indent + 2))
+                }
+                _ => format!("{pad}- {}", scalar(item)),
+            })
+            .collect::<Vec<_>>()
+            .join("\n"),
+        other => format!("{pad}{}", scalar(other)),
+    }
+}
+
+fn is_empty_container(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => map.is_empty(),
+        Value::Array(items) => items.is_empty(),
+        _ => false,
+    }
+}
+
+fn scalar(value: &Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
+}
