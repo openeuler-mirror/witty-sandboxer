@@ -32,3 +32,37 @@ impl ExceptionConverter {
         let code = envelope
             .as_ref()
             .and_then(|value| value.code.as_deref())
+            .and_then(SandboxErrorCode::from_code)
+            .unwrap_or_else(|| Self::default_code(status));
+        let message = envelope
+            .as_ref()
+            .and_then(|value| value.message.clone())
+            .unwrap_or_else(|| format!("HTTP {status}"));
+        let error = SandboxError::new(code, message.clone());
+
+        if status == 429 {
+            let api = SandboxApiException::new(message, Some(status))
+                .with_body(body)
+                .with_error(error);
+            let retry_after = retry_after.and_then(|value| parse_retry_after(&value));
+            return SandboxRateLimitException {
+                inner: api,
+                retry_after,
+            }
+            .into();
+        }
+
+        SandboxApiException::new(message, Some(status))
+            .with_body(body)
+            .with_error(error)
+            .into()
+    }
+
+    fn default_code(status: u16) -> SandboxErrorCode {
+        match status {
+            400 | 422 => SandboxErrorCode::InvalidArgument,
+            401 | 403 => SandboxErrorCode::InternalUnknownError,
+            404 => SandboxErrorCode::InternalUnknownError,
+            _ => SandboxErrorCode::InternalUnknownError,
+        }
+    }
