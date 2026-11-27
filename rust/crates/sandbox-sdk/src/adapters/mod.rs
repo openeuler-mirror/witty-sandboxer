@@ -90,3 +90,49 @@ pub(crate) async fn send_request(
                 },
             }
         }
+    })
+    .await
+}
+
+/// Percent-encode one path segment (Python `urllib.parse.quote`).
+pub(crate) fn quote_path_segment(value: &str) -> String {
+    url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
+}
+
+/// Encode a metadata filter for the `metadata` query parameter.
+///
+/// Keys and values are individually percent-encoded and joined with `&`, so
+/// values containing `&`, `=` or `%` round-trip through the server.
+pub fn encode_metadata_filter(metadata: &HashMap<String, String>) -> String {
+    metadata
+        .iter()
+        .map(|(key, value)| {
+            format!(
+                "{}={}",
+                quote_path_segment(key),
+                quote_path_segment(value)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// Build the `Authorization` header pair used by the lifecycle API.
+pub(crate) fn bearer_headers(config: &crate::config::ConnectionConfig) -> HashMap<String, String> {
+    let mut headers = config.headers.clone();
+    let api_key = config.get_api_key();
+    if !api_key.is_empty() {
+        headers.insert("Authorization".to_string(), format!("Bearer {api_key}"));
+    }
+    headers
+}
+
+/// Helper for endpoints that must never build an empty request.
+pub(crate) fn require_client(
+    config: &crate::config::ConnectionConfig,
+) -> Result<reqwest::Client> {
+    config
+        .http_client()
+        .cloned()
+        .ok_or_else(|| SandboxException::new("connection transport is not initialized"))
+}
