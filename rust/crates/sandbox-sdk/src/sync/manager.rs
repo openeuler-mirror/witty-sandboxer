@@ -75,3 +75,41 @@ impl SandboxManagerSync {
         block_on(self.inner.get_diagnostic_events(sandbox_id, scope))
     }
 
+    pub fn patch_sandbox_metadata(
+        &self,
+        sandbox_id: &str,
+        patch: HashMap<String, Option<String>>,
+    ) -> Result<SandboxInfo> {
+        block_on(self.inner.patch_sandbox_metadata(sandbox_id, patch))
+    }
+
+    pub fn kill_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.kill_sandbox(sandbox_id))
+    }
+
+    pub fn renew_sandbox(
+        &self,
+        sandbox_id: &str,
+        timeout: Duration,
+    ) -> Result<SandboxRenewResponse> {
+        block_on(self.inner.renew_sandbox(sandbox_id, timeout))
+    }
+
+    pub fn renew_sandbox_until(
+        &self,
+        sandbox_id: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse> {
+        block_on(self.inner.renew_sandbox_until(sandbox_id, expires_at))
+    }
+
+    pub fn pause_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.pause_sandbox(sandbox_id))
+    }
+
+    pub fn resume_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.resume_sandbox(sandbox_id))
+    }
+
+    pub fn create_snapshot(&self, sandbox_id: &str, name: Option<String>) -> Result<SnapshotInfo> {
+        block_on(self.inner.create_snapshot(sandbox_id, name))
