@@ -128,3 +128,46 @@ pub fn extract_section(body: &str, heading: &str) -> Option<String> {
                 if capture_level == 2 && line.starts_with("## ") {
                     break;
                 }
+                if capture_level == 3 && (line.starts_with("## ") || line.starts_with("### ")) {
+                    break;
+                }
+            }
+            if line == format!("## {heading}") {
+                capture = true;
+                capture_level = 2;
+                continue;
+            }
+            if line == format!("### {heading}") {
+                capture = true;
+                capture_level = 3;
+                continue;
+            }
+        }
+        if capture {
+            captured.push(line);
+        }
+    }
+
+    let joined = captured.join("\n").trim().to_string();
+    if joined.is_empty() {
+        None
+    } else {
+        Some(joined)
+    }
+}
+
+/// Render skill content for the target tool (`render_skill_for_target`).
+pub fn render_skill_for_target(
+    skill: &SkillSpec,
+    markdown: &str,
+    preserve_frontmatter: bool,
+) -> String {
+    let (frontmatter, body) = split_frontmatter(markdown);
+    let body = body.trim();
+
+    if preserve_frontmatter || frontmatter.is_none() {
+        return format!("{}\n", markdown.trim());
+    }
+
+    format!("# {}\n\n{}\n\n{}\n", skill.title, skill.summary, body)
+}
