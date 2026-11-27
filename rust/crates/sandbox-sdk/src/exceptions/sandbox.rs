@@ -105,3 +105,56 @@ impl SandboxException {
     pub fn retryable(mut self, retryable: bool) -> Self {
         self.is_retryable = retryable;
         self
+    }
+
+    pub fn with_source(
+        mut self,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        self.source = Some(Box::new(source));
+        self
+    }
+
+    pub fn is_retryable(&self) -> bool {
+        self.is_retryable
+    }
+}
+
+impl fmt::Display for SandboxException {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(m) = &self.message {
+            parts.push(m.clone());
+        }
+        if let Some(m) = &self.error.message {
+            parts.push(format!("[{}] {}", self.error.code.as_str(), m));
+        }
+        if let Some(id) = &self.request_id {
+            parts.push(format!("request_id={id}"));
+        }
+        f.write_str(&parts.join(" | "))
+    }
+}
+
+impl std::error::Error for SandboxException {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source
+            .as_ref()
+            .map(|b| b.as_ref() as &(dyn std::error::Error + 'static))
+    }
+}
+
+macro_rules! simple_exception {
+    ($name:ident, $code:expr, $default:expr) => {
+        #[derive(Debug)]
+        pub struct $name(pub SandboxException);
+
+        impl $name {
+            pub fn new(message: impl Into<String>) -> Self {
+                Self(
+                    SandboxException::new(message)
+                        .with_error(SandboxError::new($code, None)),
+                )
+            }
+        }
+
