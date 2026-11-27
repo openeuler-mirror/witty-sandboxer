@@ -29,3 +29,33 @@ struct FileConfig {
 
 /// Tenant provider backed by a static config file.
 pub struct FileTenantProvider {
+    entries: RwLock<Vec<TenantEntry>>,
+    ready: AtomicBool,
+    reload: RwLock<Option<ReloadCallback>>,
+}
+
+fn to_entries(config: FileConfig) -> Vec<TenantEntry> {
+    config
+        .tenants
+        .into_iter()
+        .map(|t| TenantEntry::new(t.name, t.namespace, t.api_keys))
+        .collect()
+}
+
+impl FileTenantProvider {
+    pub fn new(entries: Vec<TenantEntry>) -> Self {
+        Self {
+            entries: RwLock::new(entries),
+            ready: AtomicBool::new(true),
+            reload: RwLock::new(None),
+        }
+    }
+
+    /// Load from a YAML (or JSON) file.
+    pub fn from_path(path: &Path) -> Result<Self, std::io::Error> {
+        let raw = std::fs::read_to_string(path)?;
+        let config: FileConfig = serde_yaml::from_str(&raw)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        Ok(Self::new(to_entries(config)))
+    }
+}
