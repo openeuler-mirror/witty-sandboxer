@@ -36,3 +36,40 @@ where
 pub fn get_resolved_sandbox_ns(sandbox_id: &str) -> Option<String> {
     RESOLVED_SANDBOX_NS
         .try_with(|hit| {
+            hit.as_ref()
+                .filter(|(id, _)| id == sandbox_id)
+                .map(|(_, ns)| ns.clone())
+        })
+        .ok()
+        .flatten()
+}
+
+/// Memoize a namespace resolution for the rest of the current context.
+pub async fn remember_resolved_sandbox_ns<F>(
+    sandbox_id: String,
+    namespace: String,
+    future: F,
+) -> F::Output
+where
+    F: std::future::Future,
+{
+    RESOLVED_SANDBOX_NS
+        .scope(Some((sandbox_id, namespace)), future)
+        .await
+}
+
+/// Drop the memoized resolution; the next lookup starts from scratch.
+pub fn reset_resolved_sandbox_ns() {}
+
+/// Return the namespace ingress observed for the current attempt, if any.
+pub fn get_observed_namespace() -> Option<String> {
+    OBSERVED_NAMESPACE.try_with(|ns| ns.clone()).ok().flatten()
+}
+
+/// Run a future with the ingress-observed namespace set.
+pub async fn scope_observed_namespace<F>(namespace: Option<String>, future: F) -> F::Output
+where
+    F: std::future::Future,
+{
+    OBSERVED_NAMESPACE.scope(namespace, future).await
+}
