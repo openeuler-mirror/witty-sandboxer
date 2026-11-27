@@ -59,3 +59,33 @@ impl AsyncPoolStateStore for InMemoryAsyncPoolStateStore {
 
     async fn snapshot_idle_entries(&self, pool_name: &str) -> Vec<IdleEntry> {
         self.inner.snapshot_idle_entries(pool_name)
+    }
+
+    async fn get_max_idle(&self, pool_name: &str) -> Option<i64> {
+        self.inner.get_max_idle(pool_name)
+    }
+
+    async fn set_max_idle(&self, pool_name: &str, max_idle: i64) {
+        self.inner.set_max_idle(pool_name, max_idle)
+    }
+
+    async fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration) {
+        self.inner.set_idle_entry_ttl(pool_name, idle_ttl)
+    }
+
+    async fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState {
+        self.inner.get_destroy_state(pool_name)
+    }
+
+    async fn begin_destroy(&self, pool_name: &str, owner_id: &str) {
+        self.inner.begin_destroy(pool_name, owner_id)
+    }
+
+    async fn clear_pool_state(&self, pool_name: &str) {
+        self.inner.clear_pool_state(pool_name)
+    }
+
+    async fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState) {
+        self.inner.mark_destroyed(pool_name, owner_id, state)
+    }
+}
