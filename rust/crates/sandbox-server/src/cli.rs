@@ -234,3 +234,62 @@ access_file_path = ""
 # Rotation size threshold in bytes.
 max_bytes = ""
 # Number of rotated files to retain.
+backup_count = ""
+
+[secure_access]
+# Active HMAC key id.
+active_key = ""
+"#;
+
+    std::fs::write(&dest_path, content).map_err(|e| e.to_string())?;
+    Ok(dest_path)
+}
+
+/// Dispatch a parsed CLI invocation (`main`).
+///
+/// Returns `Ok(true)` when a subcommand handled the request (the caller should
+/// exit), and `Ok(false)` when the server should start.
+pub fn dispatch(cli: &Cli) -> Result<bool, String> {
+    match &cli.command {
+        Some(Command::InitConfig {
+            path,
+            example,
+            force,
+        }) => {
+            match example {
+                Some(kind) => {
+                    let dest = copy_example_config(Some(path), *force, kind)?;
+                    println!("Wrote example config ({kind}) to {}\n", dest.display());
+                }
+                None => {
+                    let dest = render_full_config(Some(path), *force)?;
+                    println!("Wrote full config skeleton to {}\n", dest.display());
+                }
+            }
+            Ok(true)
+        }
+        Some(Command::MigrateSnapshots {
+            sqlite_path,
+            postgresql_dsn,
+            dry_run,
+        }) => {
+            let result = migrate_sqlite_snapshots_to_postgresql(
+                sqlite_path,
+                postgresql_dsn,
+                *dry_run,
+            )?;
+            let mode = if result.dry_run { "dry-run" } else { "migrated" };
+            println!(
+                "Snapshots {mode}: total={}, migrated={}, skipped={}\n",
+                result.total, result.migrated, result.skipped
+            );
+            Ok(true)
+        }
+        None => {
+            if let Some(config) = &cli.config {
+                std::env::set_var(CONFIG_ENV_VAR, config);
+            }
+            Ok(false)
+        }
+    }
+}
