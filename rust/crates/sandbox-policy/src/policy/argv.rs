@@ -52,3 +52,30 @@ pub fn build_shell_command(
     format!(
         "linux-sandbox \
          --sandbox-policy-cwd {cwd} \
+         --file-system-sandbox-policy '<{entry_count} entries>' \
+         --network-sandbox-policy {network_policy} \
+         -- {command}",
+        cwd = shlex_quote(cwd),
+        entry_count = entry_count,
+        network_policy = network_policy,
+        command = command,
+    )
+}
+
+/// `shlex.quote` 的 Rust 等价实现。
+///
+/// Python 的安全字符集为 `\w@%+=:,./-`（\w 含字母数字与下划线）；
+/// 其余字符出现时用单引号包裹，内部单引号转义为 `'\''`。
+pub fn shlex_quote(s: &str) -> String {
+    if s.is_empty() {
+        return "''".to_string();
+    }
+    let is_safe = |c: char| {
+        c.is_alphanumeric() || matches!(c, '_' | '@' | '%' | '+' | '=' | ':' | ',' | '.' | '/' | '-')
+    };
+    if s.chars().all(is_safe) {
+        return s.to_string();
+    }
+    let escaped = s.replace('\'', "'\\''");
+    format!("'{escaped}'")
+}
