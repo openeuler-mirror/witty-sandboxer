@@ -51,3 +51,29 @@ impl ClientContext {
             .expect("client context manager lock poisoned");
         if slot.is_none() {
             *slot = Some(SandboxManagerSync::new(Some(self.connection_config()))?);
+        }
+        Ok(slot.as_ref().expect("manager initialized"))
+    }
+
+    /// Normalize a user-supplied sandbox id (`resolve_sandbox_id`).
+    pub fn resolve_sandbox_id(&self, sandbox_id: &str) -> String {
+        sandbox_id.to_string()
+    }
+
+    /// Attach a command-scoped formatter (`make_output`).
+    pub fn make_output(&mut self, fmt: &str) -> OutputFormatter {
+        let formatter = OutputFormatter::new(fmt, self.resolved_config.color);
+        self.output = formatter.clone();
+        formatter
+    }
+
+    /// Release SDK resources (`close`).
+    pub fn close(&self) {
+        if let Ok(mut slot) = self.manager.lock() {
+            if let Some(manager) = slot.as_ref() {
+                let _ = manager.close();
+            }
+            *slot = None;
+        }
+    }
+}
