@@ -74,3 +74,40 @@ where
                 ) {
                     return Err(exception);
                 }
+                last_error = Some(exception);
+                outcome
+            }
+        };
+
+        retries_used += 1;
+        let backoff = compute_backoff(retries_used - 1, policy, previous_sleep, &mut rng);
+        previous_sleep = backoff;
+        if let Some(hook) = &policy.on_retry {
+            hook(&RetryEvent {
+                attempt: retries_used + 1,
+                retries_used,
+                method: method.to_string(),
+                url: url.to_string(),
+                cause: outcome.cause,
+                status_code: outcome.status_code,
+                backoff,
+                request_id: None,
+            });
+        }
+        tokio::time::sleep(backoff).await;
+    }
+}
+
+fn classify_to_exception(error: reqwest::Error) -> SandboxException {
+    use crate::transport::classify::classify_transport_exception;
+    let outcome = classify_transport_exception(&error);
+    match outcome.cause {
+        RetryCause::ReadTimeout | RetryCause::WriteTimeout => {
+            SandboxTimeoutException::new(format!("request timed out: {error}")).into()
+        }
+        _ => crate::exceptions::SandboxConnectionException::new(format!(
+            "transport error: {error}"
+        ))
+        .into(),
+    }
+}
