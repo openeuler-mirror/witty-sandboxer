@@ -39,3 +39,43 @@ impl AsyncEndpointCache {
         Self {
             maxsize: maxsize.max(1),
             ttl,
+            entries: Vec::new(),
+            locks: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn get(&mut self, key: &EndpointKey) -> Option<SandboxEndpoint> {
+        let now = Instant::now();
+        if let Some(index) = self
+            .entries
+            .iter()
+            .position(|(candidate, _)| candidate == key)
+        {
+            let expired = self.entries[index]
+                .1
+                .expires_at
+                .map(|deadline| deadline <= now)
+                .unwrap_or(false);
+            if expired {
+                self.entries.remove(index);
+                return None;
+            }
+            // LRU: move to the back on hit.
+            let pair = self.entries.remove(index);
+            let endpoint = pair.1.endpoint.clone();
+            self.entries.push(pair);
+            return Some(endpoint);
+        }
+        None
+    }
+
+    pub fn put(&mut self, key: EndpointKey, endpoint: SandboxEndpoint) {
+        self.entries.retain(|(candidate, _)| candidate != &key);
+        if self.entries.len() >= self.maxsize {
+            self.entries.remove(0);
+        }
+        self.entries.push((
+            key,
+            Entry {
+                endpoint,
+                inserted_at: Instant::now(),
