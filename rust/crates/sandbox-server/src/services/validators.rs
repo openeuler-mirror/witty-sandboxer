@@ -381,3 +381,66 @@ pub fn ensure_credential_proxy_configured(
     Ok(())
 }
 
+pub fn ensure_egress_runtime_compatible(
+    egress_config: Option<&EgressConfig>,
+    runtime: Option<&str>,
+) -> Result<(), ApiError> {
+    let mode = egress_config.and_then(|c| c.mode.as_deref());
+    if mode == Some("dns+nft") && runtime == Some("gvisor") {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            "egress mode 'dns+nft' is incompatible with the gvisor runtime.",
+        ));
+    }
+    Ok(())
+}
+
+/// Validate each volume: exactly one backend, names/paths/backends.
+pub fn ensure_volumes_valid(
+    volumes: Option<&[Volume]>,
+    allowed_host_prefixes: Option<&[String]>,
+) -> Result<(), ApiError> {
+    let Some(volumes) = volumes else {
+        return Ok(());
+    };
+    let mut seen = std::collections::HashSet::new();
+    for volume in volumes {
+        if !seen.insert(volume.name.clone()) {
+            return Err(bad(
+                SandboxErrorCodes::DUPLICATE_VOLUME_NAME,
+                format!("Duplicate volume name '{}'.", volume.name),
+            ));
+        }
+        ensure_valid_volume_name(&volume.name)?;
+        ensure_valid_mount_path(&volume.mount_path)?;
+        ensure_valid_sub_path(volume.sub_path.as_deref())?;
+
+        let backends = [
+            volume.host.is_some(),
+            volume.pvc.is_some(),
+            volume.ossfs.is_some(),
+        ];
+        let count = backends.iter().filter(|b| **b).count();
+        if count != 1 {
+            return Err(bad(
+                SandboxErrorCodes::INVALID_VOLUME_BACKEND,
+                "Exactly one backend (host, pvc, ossfs) must be specified.",
+            ));
+        }
+        if let Some(host) = &volume.host {
+            ensure_valid_host_path(&host.path, allowed_host_prefixes)?;
+        }
+        if let Some(pvc) = &volume.pvc {
+            ensure_valid_pvc_name(&pvc.claim_name)?;
+        }
+        if let Some(ossfs) = &volume.ossfs {
+            ensure_valid_ossfs_volume(ossfs)?;
+        }
+    }
+    Ok(())
+}
+
+/// Numeric expiry used by the renew endpoint; a convenience wrapper.
+pub fn utc_from_timestamp(ts: i64) -> Option<DateTime<Utc>> {
+    Utc.timestamp_opt(ts, 0).single()
+}
