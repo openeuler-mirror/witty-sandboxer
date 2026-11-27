@@ -130,3 +130,69 @@ impl NetworkRule {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkPolicy {
+    #[serde(rename = "defaultAction", default = "default_deny")]
+    pub default_action: RuleAction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub egress: Option<Vec<NetworkRule>>,
+}
+
+fn default_deny() -> RuleAction {
+    RuleAction::Deny
+}
+
+impl Default for NetworkPolicy {
+    fn default() -> Self {
+        Self {
+            default_action: RuleAction::Deny,
+            egress: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialProxyConfig {
+    #[serde(default)]
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LifecycleHook {
+    pub command: Vec<String>,
+    #[serde(rename = "timeoutSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PeriodicLifecycleHook {
+    pub name: String,
+    pub schedule: String,
+    pub command: Vec<String>,
+    #[serde(rename = "timeoutSeconds", default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxLifecycle {
+    #[serde(rename = "preStart", default, skip_serializing_if = "Option::is_none")]
+    pub pre_start: Option<LifecycleHook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub periodic: Option<Vec<PeriodicLifecycleHook>>,
+}
+
+impl SandboxLifecycle {
+    /// Periodic hook names must be unique.
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if let Some(hooks) = &self.periodic {
+            let mut seen = std::collections::HashSet::new();
+            for hook in hooks {
+                if !seen.insert(hook.name.clone()) {
+                    return Err(InvalidArgumentException::new(
+                        "Periodic lifecycle hook names must be unique",
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
