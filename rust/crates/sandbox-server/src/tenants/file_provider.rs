@@ -59,3 +59,33 @@ impl FileTenantProvider {
         Ok(Self::new(to_entries(config)))
     }
 }
+
+impl TenantProvider for FileTenantProvider {
+    fn lookup(&self, api_key: &str) -> Result<Option<TenantEntry>, TenantProviderUnavailable> {
+        let entries = self.entries.read().map_err(|_| {
+            TenantProviderUnavailable("tenant config lock poisoned".into())
+        })?;
+        Ok(entries
+            .iter()
+            .find(|entry| entry.api_keys.iter().any(|k| k == api_key))
+            .cloned())
+    }
+
+    fn list_tenants(&self) -> Vec<TenantEntry> {
+        self.entries.read().map(|e| e.clone()).unwrap_or_default()
+    }
+
+    fn supports_enumeration(&self) -> bool {
+        true
+    }
+
+    fn ready(&self) -> bool {
+        self.ready.load(Ordering::Relaxed)
+    }
+
+    fn on_reload(&self, callback: ReloadCallback) {
+        if let Ok(mut slot) = self.reload.write() {
+            *slot = Some(callback);
+        }
+    }
+}
