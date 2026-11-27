@@ -118,3 +118,42 @@ impl TenantProvider for HttpTenantProvider {
                 }
                 Ok(tenant)
             }
+            Err(err) => {
+                // Serve stale data when the remote is unavailable.
+                if let Ok(cache) = self.cache.read() {
+                    if let Some(entry) = cache.get(api_key) {
+                        return Ok(entry.tenant.clone());
+                    }
+                }
+                Err(err)
+            }
+        }
+    }
+
+    fn list_tenants(&self) -> Vec<TenantEntry> {
+        self.cache
+            .read()
+            .map(|cache| {
+                cache
+                    .values()
+                    .filter_map(|e| e.tenant.clone())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default()
+    }
+
+    fn supports_enumeration(&self) -> bool {
+        // Per-key HTTP providers only know tenants discovered via lookups.
+        false
+    }
+
+    fn ready(&self) -> bool {
+        !self.config.endpoint.trim().is_empty()
+    }
+
+    fn on_reload(&self, callback: ReloadCallback) {
+        if let Ok(mut slot) = self.reload.write() {
+            *slot = Some(callback);
+        }
+    }
+}
