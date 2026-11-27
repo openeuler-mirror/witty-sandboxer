@@ -327,3 +327,68 @@ pub struct CredentialBindingMutationSet {
     pub replace: Option<Vec<CredentialBinding>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delete: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialVaultPatchRequest {
+    #[serde(rename = "expectedRevision", default, skip_serializing_if = "Option::is_none")]
+    pub expected_revision: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials: Option<CredentialMutationSet>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bindings: Option<CredentialBindingMutationSet>,
+}
+
+// --------------------------------------------------------------------------
+// Volumes
+// --------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Host {
+    pub path: String,
+}
+
+impl Host {
+    /// Unix absolute paths and Windows drive-letter paths are accepted.
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        let ok = self.path.starts_with('/')
+            || (self.path.len() >= 3
+                && self.path.as_bytes()[1] == b':'
+                && matches!(self.path.as_bytes()[2], b'\\' | b'/'));
+        if !ok {
+            return Err(InvalidArgumentException::new(
+                "Host path must be an absolute path starting with '/' or a Windows drive letter",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pvc {
+    #[serde(rename = "claimName")]
+    pub claim_name: String,
+    #[serde(rename = "createIfNotExists", default = "default_true")]
+    pub create_if_not_exists: bool,
+    #[serde(rename = "deleteOnSandboxTermination", default)]
+    pub delete_on_sandbox_termination: bool,
+    #[serde(rename = "storageClass", default, skip_serializing_if = "Option::is_none")]
+    pub storage_class: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage: Option<String>,
+    #[serde(rename = "accessModes", default, skip_serializing_if = "Option::is_none")]
+    pub access_modes: Option<Vec<String>>,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ossfs {
+    pub bucket: String,
+    pub endpoint: String,
+    #[serde(default = "default_ossfs_version")]
+    pub version: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
