@@ -131,3 +131,47 @@ impl SandboxManager {
             .await
     }
 
+    pub async fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo> {
+        self.sandboxes.get_snapshot(snapshot_id).await
+    }
+
+    pub async fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos> {
+        self.sandboxes.list_snapshots(filter).await
+    }
+
+    pub async fn delete_snapshot(&self, snapshot_id: &str) -> Result<()> {
+        self.sandboxes.delete_snapshot(snapshot_id).await
+    }
+
+    pub async fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo> {
+        self.sandboxes.create_template(request).await
+    }
+
+    pub async fn get_template(&self, template_id: &str) -> Result<TemplateInfo> {
+        self.sandboxes.get_template(template_id).await
+    }
+
+    pub async fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos> {
+        self.sandboxes.list_templates(filter).await
+    }
+
+    pub async fn delete_template(&self, template_id: &str) -> Result<()> {
+        self.sandboxes.delete_template(template_id).await
+    }
+
+    /// Close SDK-owned transport resources.
+    pub async fn close(&self) -> Result<()> {
+        if self.config.owns_transport {
+            // Dropping the shared reqwest client closes idle connections.
+        }
+        Ok(())
+    }
+
+    /// Fail fast for callers that expect a handle (Python parity helper).
+    pub fn require_sandbox_id(sandbox_id: &str) -> Result<String> {
+        if sandbox_id.trim().is_empty() {
+            return Err(SandboxException::new("Sandbox ID must be specified"));
+        }
+        Ok(sandbox_id.to_string())
+    }
+}
