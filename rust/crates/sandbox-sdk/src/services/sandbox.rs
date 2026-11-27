@@ -92,3 +92,49 @@ pub trait Sandboxes: Send + Sync {
         &self,
         sandbox_id: &str,
         port: u16,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint>;
+
+    async fn get_signed_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        expires: i64,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint>;
+
+    async fn pause_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    async fn resume_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    async fn renew_sandbox_expiration(
+        &self,
+        sandbox_id: &str,
+        new_expiration_time: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse>;
+
+    async fn kill_sandbox(&self, sandbox_id: &str) -> Result<()>;
+
+    async fn create_snapshot(
+        &self,
+        sandbox_id: &str,
+        request: Option<CreateSnapshotRequest>,
+    ) -> Result<SnapshotInfo>;
+
+    async fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo>;
+
+    async fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos>;
+
+    async fn delete_snapshot(&self, snapshot_id: &str) -> Result<()>;
+
+    async fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo>;
+
+    async fn get_template(&self, template_id: &str) -> Result<TemplateInfo>;
+
+    async fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos>;
+
+    async fn delete_template(&self, template_id: &str) -> Result<()>;
+
+    /// Remove all cached endpoints for a sandbox. No-op if caching is disabled.
+    fn invalidate_endpoint_cache(&self, sandbox_id: &str);
+}
