@@ -52,3 +52,56 @@ impl fmt::Display for SandboxErrorCode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxError {
     pub code: SandboxErrorCode,
+    pub message: Option<String>,
+}
+
+impl SandboxError {
+    pub fn new(code: SandboxErrorCode, message: impl Into<Option<String>>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    pub fn with_message(code: SandboxErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: Some(message.into()),
+        }
+    }
+}
+
+/// Base error for every sandbox failure.
+#[derive(Debug)]
+pub struct SandboxException {
+    pub message: Option<String>,
+    pub error: SandboxError,
+    pub request_id: Option<String>,
+    pub is_retryable: bool,
+    pub source: Option<Box<dyn std::error::Error + Send + Sync>>,
+}
+
+impl SandboxException {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            message: Some(message.into()),
+            error: SandboxError::new(SandboxErrorCode::InternalUnknownError, None),
+            request_id: None,
+            is_retryable: false,
+            source: None,
+        }
+    }
+
+    pub fn with_error(mut self, error: SandboxError) -> Self {
+        self.error = error;
+        self
+    }
+
+    pub fn with_request_id(mut self, request_id: impl Into<String>) -> Self {
+        self.request_id = Some(request_id.into());
+        self
+    }
+
+    pub fn retryable(mut self, retryable: bool) -> Self {
+        self.is_retryable = retryable;
+        self
