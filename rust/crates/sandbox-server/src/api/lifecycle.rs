@@ -172,3 +172,61 @@ pub async fn create_snapshot(
     request: Option<Json<CreateSnapshotRequest>>,
 ) -> Result<impl IntoResponse, ApiError> {
     let create_request = request.map(|Json(r)| r).unwrap_or_default();
+    let snapshot = snapshot_service().create_snapshot(&sandbox_id, create_request)?;
+    Ok((StatusCode::ACCEPTED, Json(snapshot)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListSnapshotsQuery {
+    #[serde(default)]
+    sandbox_id: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default = "default_page")]
+    page: u32,
+    #[serde(default = "default_page_size")]
+    page_size: u32,
+}
+
+pub async fn list_snapshots(
+    Query(q): Query<ListSnapshotsQuery>,
+) -> Result<Json<ListSnapshotsResponse>, ApiError> {
+    let request = ListSnapshotsRequest {
+        filter: SnapshotFilter {
+            sandbox_id: q.sandbox_id,
+            name: q.name,
+            state: q.state.map(|s| s.split(',').map(|v| v.to_string()).collect()),
+        },
+        pagination: Some(PaginationRequest {
+            page: q.page,
+            page_size: q.page_size,
+        }),
+    };
+    Ok(Json(snapshot_service().list_snapshots(request)?))
+}
+
+pub async fn get_snapshot(Path(snapshot_id): Path<String>) -> Result<Json<Snapshot>, ApiError> {
+    Ok(Json(snapshot_service().get_snapshot(&snapshot_id)?))
+}
+
+pub async fn delete_snapshot(Path(snapshot_id): Path<String>) -> Result<StatusCode, ApiError> {
+    snapshot_service().delete_snapshot(&snapshot_id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EndpointQuery {
+    #[serde(default)]
+    use_server_proxy: bool,
+    #[serde(default)]
+    expires: Option<i64>,
+}
+
+pub async fn get_sandbox_endpoint(
+    Path((sandbox_id, port)): Path<(String, u16)>,
+    Query(q): Query<EndpointQuery>,
+) -> Result<Json<Endpoint>, ApiError> {
