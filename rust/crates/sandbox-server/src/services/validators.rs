@@ -254,3 +254,67 @@ pub fn ensure_valid_host_path(path: &str, allowed_prefixes: Option<&[String]>) -
         return Err(bad(
             SandboxErrorCodes::INVALID_HOST_PATH,
             format!("Host path '{path}' must be an absolute path."),
+        ));
+    }
+
+    let fwd = path.replace('\\', "/");
+    let is_drive = fwd.len() >= 2 && fwd.as_bytes()[1] == b':';
+    let tail = if is_drive { &fwd[2..] } else { fwd.as_str() };
+
+    if tail.contains("/..") {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_HOST_PATH,
+            format!("Host path '{path}' contains path traversal component '..'."),
+        ));
+    }
+    if tail.contains("//") || (tail.len() > 1 && tail.ends_with('/')) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_HOST_PATH,
+            format!("Host path '{path}' is not normalized. Remove redundant slashes."),
+        ));
+    }
+
+    if let Some(prefixes) = allowed_prefixes {
+        let norm_path = normalize_prefix_path(path);
+        let allowed = prefixes.iter().any(|prefix| {
+            let p = normalize_prefix_path(prefix);
+            norm_path == p || norm_path.starts_with(&format!("{p}/"))
+        });
+        if !allowed {
+            return Err(bad(
+                SandboxErrorCodes::HOST_PATH_NOT_ALLOWED,
+                format!("Host path '{path}' is not under any allowed prefix."),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn ensure_valid_pvc_name(claim_name: &str) -> Result<(), ApiError> {
+    if claim_name.is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PVC_NAME,
+            "PVC claim name cannot be empty.",
+        ));
+    }
+    if claim_name.len() > 253 {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PVC_NAME,
+            format!("PVC claim name '{claim_name}' exceeds maximum length of 253 characters."),
+        ));
+    }
+    if !VOLUME_NAME_RE.is_match(claim_name) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PVC_NAME,
+            format!("PVC claim name '{claim_name}' is not a valid Kubernetes resource name."),
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_valid_ossfs_volume(ossfs: &Ossfs) -> Result<(), ApiError> {
+    if ossfs.bucket.trim().is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_OSSFS_BUCKET,
+            "OSSFS bucket cannot be empty.",
+        ));
