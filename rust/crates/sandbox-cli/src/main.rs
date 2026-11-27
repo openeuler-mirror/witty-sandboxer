@@ -104,3 +104,56 @@ pub enum ConfigCommand {
         path: Option<PathBuf>,
     },
     /// Show the resolved configuration.
+    Show,
+    /// Print the effective config file path.
+    Path,
+}
+
+fn main() {
+    let cli = Cli::parse();
+
+    let overrides = CliOverrides {
+        api_key: cli.api_key.clone(),
+        domain: cli.domain.clone(),
+        protocol: cli.protocol.clone(),
+        request_timeout: cli.request_timeout,
+        use_server_proxy: if cli.use_server_proxy {
+            Some(true)
+        } else {
+            None
+        },
+        config_path: cli.config.clone(),
+    };
+    let mut resolved = resolve_config(&overrides);
+    if cli.no_color {
+        resolved.color = false;
+    }
+
+    let config_path = cli.config.clone().unwrap_or_else(default_config_path);
+    let ctx = ClientContext::new(resolved, config_path);
+
+    let result = match cli.command {
+        None => {
+            println!("opensandbox {VERSION}");
+            Ok(())
+        }
+        Some(Command::Sandbox { command }) => commands::sandbox::run(&ctx, command),
+        Some(Command::Config { command }) => run_config(&ctx, command),
+        Some(Command::Command(_))
+        | Some(Command::File(_))
+        | Some(Command::Egress(_))
+        | Some(Command::CredentialVault(_))
+        | Some(Command::Diagnostics(_))
+        | Some(Command::Devops(_))
+        | Some(Command::Skills(_)) => Err(
+            "this command group is not implemented in the Rust port yet \
+             (see crates/sandbox-cli/src/commands)"
+                .to_string(),
+        ),
+    };
+
+    if let Err(err) = result {
+        ctx.output.error_panel(&err, "Error");
+        ctx.close();
+        std::process::exit(1);
+    }
