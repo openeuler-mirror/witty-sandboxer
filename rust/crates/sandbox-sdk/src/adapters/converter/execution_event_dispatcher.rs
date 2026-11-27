@@ -94,3 +94,50 @@ impl ExecutionEventDispatcher {
             .await;
     }
 
+    async fn handle_result(&mut self, node: &EventNode, timestamp: i64) {
+        let text = node
+            .results
+            .as_ref()
+            .map(|results| results.get_text())
+            .unwrap_or_default();
+        let result = ExecutionResult {
+            text: Some(text),
+            timestamp,
+            extra_properties: Default::default(),
+        };
+        self.execution.add_result(result.clone());
+        let handler = self.handlers.as_ref().and_then(|h| h.on_result.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&result).unwrap_or_default())
+            .await;
+    }
+
+    async fn handle_error(&mut self, node: &EventNode, timestamp: i64) {
+        let Some(error_data) = &node.error else {
+            return;
+        };
+        let error = ExecutionError {
+            name: error_data.name.clone().unwrap_or_default(),
+            value: error_data.value.clone().unwrap_or_default(),
+            timestamp,
+            traceback: error_data.traceback.clone(),
+        };
+        self.execution.error = Some(error.clone());
+        let handler = self.handlers.as_ref().and_then(|h| h.on_error.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&error).unwrap_or_default())
+            .await;
+    }
+
+    async fn handle_execution_complete(&mut self, node: &EventNode, timestamp: i64) {
+        let complete = ExecutionComplete {
+            timestamp,
+            execution_time_in_millis: node.execution_time_in_millis.unwrap_or(0),
+        };
+        self.execution.complete = Some(complete.clone());
+        let handler = self
+            .handlers
+            .as_ref()
+            .and_then(|h| h.on_execution_complete.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&complete).unwrap_or_default())
+            .await;
+    }
+}
