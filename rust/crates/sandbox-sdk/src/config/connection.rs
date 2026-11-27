@@ -91,3 +91,49 @@ impl Default for ConnectionConfig {
             api_key: None,
             domain: None,
             protocol: default_protocol(),
+            request_timeout: default_request_timeout(),
+            debug: false,
+            user_agent: default_user_agent(),
+            headers,
+            retry_policy: RetryPolicy::default(),
+            use_server_proxy: false,
+            endpoint_cache_ttl: default_endpoint_cache_ttl(),
+            endpoint_cache_size: default_endpoint_cache_size(),
+            endpoint_cache_disabled: false,
+            disable_metrics: false,
+            enable_tracing: false,
+            owns_transport: false,
+            client: None,
+        }
+    }
+}
+
+impl ConnectionConfig {
+    /// Validate and normalize protocol/timeout, mirroring pydantic validators.
+    pub fn validate(&mut self) -> Result<()> {
+        self.protocol = self.protocol.to_lowercase();
+        if self.protocol != "http" && self.protocol != "https" {
+            return Err(InvalidArgumentException::new(
+                "Protocol must be 'http' or 'https'",
+            )
+            .into());
+        }
+        if self.request_timeout.is_zero() {
+            return Err(InvalidArgumentException::new("Request timeout must be positive").into());
+        }
+        Ok(())
+    }
+
+    /// Ensure a shared HTTP client exists for this SDK resource.
+    pub fn with_transport_if_missing(mut self) -> Result<Self> {
+        if self.client.is_some() {
+            return Ok(self);
+        }
+        let client = reqwest::Client::builder()
+            .timeout(self.request_timeout)
+            .pool_max_idle_per_host(20)
+            .build()
+            .map_err(|e| crate::exceptions::SandboxInternalException::new(format!(
+                "failed to build HTTP client: {e}"
+            )))?;
+        self.client = Some(client);
