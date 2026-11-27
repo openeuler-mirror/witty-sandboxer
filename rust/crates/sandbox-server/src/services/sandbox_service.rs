@@ -87,3 +87,47 @@ pub trait SandboxService: Send + Sync {
         expires: Option<i64>,
         use_proxy_host: bool,
     ) -> Result<Endpoint, ApiError>;
+}
+
+/// Shared helper functions from the Python base class.
+pub struct SandboxServiceHelpers;
+
+impl SandboxServiceHelpers {
+    /// Generate a unique sandbox identifier (RFC4122 UUID4 with hyphens).
+    pub fn generate_sandbox_id() -> String {
+        uuid::Uuid::new_v4().to_string()
+    }
+
+    /// Resolve the outward-facing IPv4 address for hosts binding to 0.0.0.0.
+    ///
+    /// Best-effort UDP-connect trick mirroring the Python `socket.connect`
+    /// implementation, with loopback fallback.
+    pub fn resolve_bind_ip() -> String {
+        if let Ok(sock) = UdpSocket::bind("0.0.0.0:0") {
+            if sock.connect(SocketAddr::from(([8, 8, 8, 8], 80))).is_ok() {
+                if let Ok(addr) = sock.local_addr() {
+                    let ip = addr.ip().to_string();
+                    if !ip.is_empty() {
+                        return ip;
+                    }
+                }
+            }
+        }
+        "127.0.0.1".to_string()
+    }
+
+    /// Validate that the supplied port falls within the allowed range.
+    pub fn validate_port(port: u16) -> Result<(), ApiError> {
+        ensure_valid_port(port)
+    }
+
+    /// True for keys under the reserved `opensandbox.io/` prefix.
+    pub fn is_system_label(key: &str) -> bool {
+        key.starts_with(RESERVED_LABEL_PREFIX)
+    }
+
+    /// Apply a JSON Merge Patch to labels: separate user metadata, merge,
+    /// validate, rebuild (`_apply_metadata_patch`).
+    pub fn apply_metadata_patch(
+        labels: &BTreeMap<String, String>,
+        patch: &PatchSandboxMetadataRequest,
