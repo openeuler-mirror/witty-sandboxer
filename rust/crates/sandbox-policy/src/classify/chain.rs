@@ -200,3 +200,53 @@ pub fn split_chain(command: &str) -> Option<Vec<String>> {
                 let start = inner_start.unwrap();
                 let piece: String = chars[start..end].iter().collect();
                 nested.push(piece.trim().to_string());
+                inner_start = None;
+            }
+            continue;
+        }
+
+        if top!() {
+            if let Some(op) = match_chain_op(&chars, i) {
+                found_op = true;
+                flush!();
+                i += op.chars().count();
+                continue;
+            }
+            buf.push(char);
+        }
+        i += 1;
+    }
+
+    if quote.is_some() || backtick || !frames.is_empty() {
+        return None;
+    }
+
+    flush!();
+
+    let nested_parts: Vec<String> = nested.into_iter().filter(|seg| !seg.is_empty()).collect();
+    let mut pieces: Vec<String> = if found_op {
+        segments.clone()
+    } else {
+        segments.into_iter().filter(|seg| !seg.is_empty()).collect()
+    };
+    pieces.extend(nested_parts.clone());
+    if !found_op && nested_parts.is_empty() {
+        return None;
+    }
+    if !pieces.iter().any(|piece| !piece.is_empty()) {
+        return None;
+    }
+    if pieces.len() == 1 && pieces[0] == command.trim() {
+        return None;
+    }
+    Some(pieces)
+}
+
+/// `re.split(r"\s*(?:&&|\|\||;|\|)\s*", script)` 的等价实现。
+static SCRIPT_SPLIT: Lazy<Regex> =
+    Lazy::new(|| Regex::new(r"\s*(?:&&|\|\||;|\|)\s*").expect("valid split regex"));
+
+/// 把 bash -c 脚本按安全分隔符拆开。
+pub fn split_shell_script(script: &str) -> Vec<String> {
+    SCRIPT_SPLIT.split(script).map(str::to_string).collect()
+}
