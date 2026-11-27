@@ -90,3 +90,49 @@ impl SandboxPoolAsync {
         for _ in 0..count {
             match self.create_sandbox().await {
                 Ok(sandbox) => {
+                    if let Err(error) = self
+                        .store
+                        .put_idle(&self.config.spec.pool_name, &sandbox.sandbox_id)
+                        .await
+                    {
+                        let _ = error;
+                    }
+                    created.push(sandbox.sandbox_id);
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "pool warmup create failed");
+                    break;
+                }
+            }
+        }
+        tracing::debug!(created = created.len(), "pool warmup finished");
+    }
+
+    async fn create_sandbox(&self) -> Result<Sandbox> {
+        self.manager
+            .create(SandboxCreateOptions {
+                image: Some(crate::models::sandboxes::SandboxImageSpec::new(
+                    &self.config.spec.image,
+                )),
+                timeout: Some(self.config.spec.idle_ttl.max(Duration::from_secs(60))),
+                ..Default::default()
+            })
+            .await
+    }
+
+    /// Acquire a sandbox, honouring the configured [`AcquirePolicy`].
+    pub async fn acquire(&self, policy: AcquirePolicy) -> Result<Sandbox> {
+        {
+            let state = self.state.lock().await;
+            match *state {
+                PoolState::Running => {}
+                PoolState::Destroyed => return Err(PoolDestroyedException::new("pool destroyed").into()),
+                _ => return Err(PoolNotRunningException::new("pool is not running").into()),
+            }
+        }
+        let attempts = crate::pool_types::effective_max_idle_attempts(
+            policy,
+            self.config.max_acquire_retries,
+        );
+        for _ in 0..attempts.max(1) {
+            if let Some(sandbox_id) = self.store.try_take_idle(&self.config.spec.pool_name).await {
