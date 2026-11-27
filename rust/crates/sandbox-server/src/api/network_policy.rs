@@ -118,3 +118,42 @@ pub async fn patch_network_policy(
     Json(rules): Json<Vec<NetworkRule>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if is_fsb(&sandbox_id) {
+        return Ok(Json(state.fsb.patch_network_policy(&sandbox_id, rules)?));
+    }
+    Err(ApiError::not_implemented(
+        "network policy proxying for non-fsb sandboxes is not implemented yet",
+    ))
+}
+
+#[derive(Debug, Deserialize)]
+struct DeletePolicyQuery {
+    #[serde(default)]
+    targets: Vec<String>,
+}
+
+pub async fn delete_network_policy(
+    State(state): State<PolicyState>,
+    Path(sandbox_id): Path<String>,
+    axum::extract::Query(q): axum::extract::Query<DeletePolicyQuery>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if is_fsb(&sandbox_id) {
+        return Ok(Json(
+            state.fsb.delete_network_policy_rules(&sandbox_id, q.targets)?,
+        ));
+    }
+    Err(ApiError::not_implemented(
+        "network policy proxying for non-fsb sandboxes is not implemented yet",
+    ))
+}
+
+pub fn router() -> Router {
+    Router::new()
+        .route(
+            "/sandboxes/:sandbox_id/networkpolicy",
+            get(get_network_policy)
+                .put(replace_network_policy)
+                .patch(patch_network_policy)
+                .delete(delete_network_policy),
+        )
+        .with_state(PolicyState::default())
+}
