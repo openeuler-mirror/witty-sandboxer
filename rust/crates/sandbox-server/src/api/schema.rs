@@ -61,3 +61,66 @@ pub struct CredentialProxyConfig {
 
 // ============================================================================
 // Lifecycle hooks
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LifecycleHook {
+    pub command: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PeriodicLifecycleHook {
+    pub name: String,
+    pub schedule: String,
+    pub command: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SandboxLifecycle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pre_start: Option<LifecycleHook>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub periodic: Option<Vec<PeriodicLifecycleHook>>,
+}
+
+impl SandboxLifecycle {
+    /// `validate_periodic_names`: periodic hook names must be unique.
+    pub fn validate(&self) -> Result<(), String> {
+        if let Some(hooks) = &self.periodic {
+            let mut seen = std::collections::HashSet::new();
+            for hook in hooks {
+                if !seen.insert(hook.name.as_str()) {
+                    return Err("Periodic lifecycle hook names must be unique.".into());
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+// ============================================================================
+// Volumes
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Host {
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pvc {
+    pub claim_name: String,
+    #[serde(default = "default_true")]
+    pub create_if_not_exists: bool,
+    #[serde(default)]
+    pub delete_on_sandbox_termination: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub storage_class: Option<String>,
