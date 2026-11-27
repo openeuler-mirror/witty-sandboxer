@@ -118,3 +118,62 @@ impl Reserved {
             .iter()
             .any(|owned| prefix.starts_with(owned) || owned.starts_with(prefix))
         {
+            return true;
+        }
+        self.names.iter().any(|command| command.starts_with(prefix))
+    }
+}
+
+/// 顶层：内置表 + `rules.yaml` 合并入口（对应模块导入时的两个调用）。
+pub fn apply_user_rules(tables: &mut RuleTables) {
+    let document = load_user_document();
+    let mut reserved = Reserved::from_tables(tables);
+
+    // 未知顶层字段告警。
+    let known: HashSet<&str> = [
+        "destructive",
+        "dangerous",
+        "safe_conditional",
+        "safe_commands",
+        "safe_commands_linux",
+        "permissions",
+        "shell_unsafe_operators",
+        "shell_safe_operators",
+    ]
+    .iter()
+    .copied()
+    .collect();
+    for key in document.keys() {
+        let key = key.as_str().unwrap_or_default();
+        if !known.contains(key) {
+            warn(&format!("未知字段 {key:?}，已忽略"));
+        }
+    }
+
+    // 分类规则段。
+    for (section, primary) in CLASSIFY_SECTIONS {
+        for (index, raw) in section_items(&document, section).into_iter().enumerate() {
+            if let Some(cleaned) = clean_rule(&raw, section, index, primary, &mut reserved) {
+                match *section {
+                    "destructive" => tables.destructive_rules.push(cleaned),
+                    "dangerous" => tables.dangerous_rules.push(cleaned),
+                    _ => tables.safe_conditional.push(cleaned),
+                }
+            }
+        }
+    }
+
+    // 安全命令名单。
+    let mut extra_safe: HashSet<String> = HashSet::new();
+    let mut extra_linux: HashSet<String> = HashSet::new();
+    extend_names(&document, "safe_commands", &mut reserved, &mut extra_safe);
+    extend_names(
+        &document,
+        "safe_commands_linux",
+        &mut reserved,
+        &mut extra_linux,
+    );
+
+    // 权限晚于安全名单登记，同一命令不能同时变成 safe 又自动补权。
+    for (index, raw) in section_items(&document, "permissions").into_iter().enumerate() {
+        if let Some(cleaned) = clean_rule(&raw, "permissions", index, "command", &mut reserved) {
