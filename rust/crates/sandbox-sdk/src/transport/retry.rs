@@ -137,3 +137,49 @@ mod opt_duration_secs {
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(d: &Option<Duration>, s: S) -> Result<S::Ok, S::Error> {
+        match d {
+            Some(d) => s.serialize_f64(d.as_secs_f64()),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Duration>, D::Error> {
+        let opt = Option::<f64>::deserialize(d)?;
+        Ok(opt.map(Duration::from_secs_f64))
+    }
+}
+
+impl Default for RetryPolicy {
+    fn default() -> Self {
+        Self {
+            max_retries: default_max_retries(),
+            initial_backoff: default_initial_backoff(),
+            max_backoff: default_max_backoff(),
+            backoff_multiplier: default_multiplier(),
+            jitter: default_jitter(),
+            retryable_status_codes_idempotent: default_idempotent_statuses(),
+            retryable_status_codes_non_idempotent: HashSet::new(),
+            per_attempt_timeout: None,
+            overall_deadline: None,
+            on_retry: None,
+        }
+    }
+}
+
+impl std::fmt::Debug for RetryPolicy {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RetryPolicy")
+            .field("max_retries", &self.max_retries)
+            .field("initial_backoff", &self.initial_backoff)
+            .field("max_backoff", &self.max_backoff)
+            .field("backoff_multiplier", &self.backoff_multiplier)
+            .field("jitter", &self.jitter)
+            .field("per_attempt_timeout", &self.per_attempt_timeout)
+            .field("overall_deadline", &self.overall_deadline)
+            .finish()
+    }
+}
+
+impl RetryPolicy {
+    /// Never retry (fast-fail).
+    pub fn disabled() -> Self {
