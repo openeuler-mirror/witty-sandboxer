@@ -58,3 +58,63 @@ struct Reserved {
     names: HashSet<String>,
     prefixes: HashSet<String>,
     patterns: HashSet<String>,
+    operators: HashSet<String>,
+}
+
+impl Reserved {
+    /// 把内置规则的主键登记下来（对应 `_reserve_builtin`）。
+    fn from_tables(tables: &RuleTables) -> Self {
+        let mut reserved = Reserved {
+            names: HashSet::new(),
+            prefixes: HashSet::new(),
+            patterns: HashSet::new(),
+            operators: HashSet::new(),
+        };
+        let builtin_rules = tables
+            .destructive_rules
+            .iter()
+            .chain(tables.dangerous_rules.iter())
+            .chain(tables.safe_conditional.iter())
+            .chain(tables.permission_rules.iter());
+        for rule in builtin_rules {
+            if let Some(command) = &rule.command {
+                reserved.names.insert(command.clone());
+            }
+            if let Some(prefix) = &rule.command_prefix {
+                reserved.prefixes.insert(prefix.clone());
+            }
+            if let Some(pattern) = &rule.pattern {
+                reserved.patterns.insert(pattern.clone());
+            }
+        }
+        reserved.names.extend(tables.safe_commands.iter().cloned());
+        reserved
+            .names
+            .extend(tables.safe_commands_linux.iter().cloned());
+        reserved
+            .operators
+            .extend(tables.shell_unsafe_operators.iter().cloned());
+        reserved
+            .operators
+            .extend(tables.shell_safe_operators.iter().cloned());
+        reserved
+    }
+
+    /// 命令名与内置 command / command_prefix 重叠则视为冲突。
+    fn name_conflicts(&self, name: &str) -> bool {
+        if self.names.contains(name) || self.prefixes.contains(name) {
+            return true;
+        }
+        self.prefixes.iter().any(|prefix| name.starts_with(prefix))
+    }
+
+    /// 前缀会命中已有命令或前缀时视为冲突，避免放宽内置分类。
+    fn prefix_conflicts(&self, prefix: &str) -> bool {
+        if self.name_conflicts(prefix) {
+            return true;
+        }
+        if self
+            .prefixes
+            .iter()
+            .any(|owned| prefix.starts_with(owned) || owned.starts_with(prefix))
+        {
