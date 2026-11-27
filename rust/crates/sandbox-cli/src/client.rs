@@ -25,3 +25,29 @@ impl ClientContext {
         Self {
             resolved_config,
             config_path,
+            output: OutputFormatter::new("table", color),
+            manager: OnceLock::new(),
+        }
+    }
+
+    /// Build the SDK connection config from resolved CLI settings.
+    pub fn connection_config(&self) -> ConnectionConfig {
+        let cfg = &self.resolved_config;
+        ConnectionConfig {
+            api_key: cfg.api_key.clone(),
+            domain: cfg.domain.clone(),
+            protocol: cfg.protocol.clone(),
+            request_timeout: Duration::from_secs(cfg.request_timeout.max(1) as u64),
+            use_server_proxy: cfg.use_server_proxy,
+            ..Default::default()
+        }
+    }
+
+    /// Lazily create and cache a blocking manager (`get_manager`).
+    pub fn manager(&self) -> Result<&SandboxManagerSync> {
+        let mut slot = self
+            .manager
+            .lock()
+            .expect("client context manager lock poisoned");
+        if slot.is_none() {
+            *slot = Some(SandboxManagerSync::new(Some(self.connection_config()))?);
