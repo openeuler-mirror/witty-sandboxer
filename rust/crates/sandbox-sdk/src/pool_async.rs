@@ -182,3 +182,49 @@ impl SandboxPoolAsync {
             if self.manager.kill_sandbox(&entry.sandbox_id).await.is_ok() {
                 released += 1;
             }
+        }
+        Ok(released)
+    }
+
+    pub async fn snapshot(&self) -> PoolSnapshot {
+        let entries = self.store.snapshot_idle_entries(&self.config.spec.pool_name).await;
+        let counters = self.store.snapshot_counters(&self.config.spec.pool_name).await;
+        let state = *self.state.lock().await;
+        PoolSnapshot {
+            idle: entries,
+            counters,
+            state: Some(state),
+        }
+    }
+
+    pub async fn snapshot_idle_entries(&self) -> Vec<IdleEntry> {
+        self.store
+            .snapshot_idle_entries(&self.config.spec.pool_name)
+            .await
+    }
+
+    pub async fn shutdown(&self, graceful: bool) -> Result<()> {
+        {
+            let mut state = self.state.lock().await;
+            *state = PoolState::Stopping;
+        }
+        if let Some(tx) = self.stop_tx.lock().await.take() {
+            let _ = tx.send(true);
+        }
+        if let Some(handle) = self.reconcile_task.lock().await.take() {
+            if graceful {
+                let _ = tokio::time::timeout(Duration::from_secs(5), handle).await;
+            } else {
+                handle.abort();
+            }
+        }
+        let _ = self.release_idle().await;
+        *self.state.lock().await = PoolState::Stopped;
+        Ok(())
+    }
+
+    /// Mark the pool destroyed after state cleanup (used by `pool_manager`).
+    pub async fn mark_destroyed(&self) {
+        *self.state.lock().await = PoolState::Destroyed;
+    }
+}
