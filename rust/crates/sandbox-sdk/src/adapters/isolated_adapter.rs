@@ -250,3 +250,53 @@ impl IsolationService for IsolatedSessionsAdapter {
             .request(
                 Method::POST,
                 "/isolated/sessions",
+                Some(serde_json::json!(request)),
+            )
+            .await?;
+        let info: IsolatedSessionInfo = decode(value)?;
+        Ok(Arc::new(IsolatedSessionImpl::new(self.client.clone(), info)))
+    }
+
+    async fn attach(&self, session_id: &str) -> Result<Arc<dyn IsolationSession>> {
+        let value = self
+            .client
+            .request(
+                Method::GET,
+                &format!("/isolated/sessions/{}", quote_path_segment(session_id)),
+                None,
+            )
+            .await?;
+        let state: IsolatedSessionState = decode(value)?;
+        let info = IsolatedSessionInfo {
+            session_id: session_id.to_string(),
+            created_at: state.created_at,
+            profile: state.profile,
+            workspace: state.workspace,
+            extra_writable: state.extra_writable,
+            binds: state.binds,
+            share_net: state.share_net,
+            env_passthrough: state.env_passthrough,
+            uid: state.uid,
+            gid: state.gid,
+            uid_mode: state.uid_mode,
+            idle_timeout_seconds: state.idle_timeout_seconds,
+        };
+        Ok(Arc::new(IsolatedSessionImpl::new(self.client.clone(), info)))
+    }
+
+    async fn capabilities(&self) -> Result<IsolatedCapabilities> {
+        let value = self
+            .client
+            .request(Method::GET, "/isolated/capabilities", None)
+            .await?;
+        decode(value)
+    }
+
+    async fn list(&self) -> Result<Vec<IsolatedSessionSummary>> {
+        let value = self
+            .client
+            .request(Method::GET, "/isolated/sessions", None)
+            .await?;
+        decode(value)
+    }
+}
