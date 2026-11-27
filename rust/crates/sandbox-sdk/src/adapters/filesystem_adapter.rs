@@ -301,3 +301,63 @@ impl Filesystem for FilesystemAdapter {
             url,
             &self.config.retry_policy,
             self.headers(),
+            None,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        let value: serde_json::Value = parse_json(response).await?;
+        FilesystemModelConverter::parse_entries(value.get("entries").unwrap_or(&value))
+    }
+
+    async fn list_directory(&self, entry: DirectoryListEntry) -> Result<Vec<EntryInfo>> {
+        entry.validate().map_err(SandboxException::from)?;
+        let client = require_client(&self.config)?;
+        let mut url = self.url(&format!(
+            "/files/list?path={}",
+            super::quote_path_segment(&entry.path)
+        ));
+        if let Some(depth) = entry.depth {
+            url.push_str(&format!("&depth={depth}"));
+        }
+        let response = send_request(
+            &client,
+            Method::GET,
+            url,
+            &self.config.retry_policy,
+            self.headers(),
+            None,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        let value: serde_json::Value = parse_json(response).await?;
+        FilesystemModelConverter::parse_entries(value.get("entries").unwrap_or(&value))
+    }
+
+    async fn get_file_info(&self, paths: Vec<String>) -> Result<HashMap<String, EntryInfo>> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            Method::POST,
+            self.url("/files/info"),
+            &self.config.retry_policy,
+            self.headers(),
+            Some(serde_json::json!({ "paths": paths })),
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        let value: serde_json::Value = parse_json(response).await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid file info: {error}")))
+    }
+}
+
+/// Expose the header builder for the isolated wrapper.
+pub(crate) fn filesystem_headers(headers: &HashMap<String, String>) -> reqwest::header::HeaderMap {
+    build_headers(headers)
+}
+
+/// Unused import guard: keeps `read_text` available for diagnostics adapters.
+#[allow(dead_code)]
+fn _keep_read_text() -> fn(reqwest::Response) -> futures::future::BoxFuture<'static, Result<String>> {
+    |response| Box::pin(async move { read_text(response).await })
+}
