@@ -80,3 +80,44 @@ impl CommandClassifier {
                 continue;
             }
             if seg == command {
+                results.push(self.classify_simple(seg));
+                continue;
+            }
+            results.push(self.classify(seg));
+        }
+
+        for level in ["destructive", "dangerous"] {
+            for item in &results {
+                if item.decision == level {
+                    return pack(level, item.reason.clone(), command, None);
+                }
+            }
+        }
+
+        if results.iter().all(|item| item.decision == "safe") {
+            return pack("safe", "链式命令中所有命令都是安全的", command, None);
+        }
+        // 链式命令不继承单段的自动补权，避免前缀把网络权限带给后续命令。
+        pack("default", "链式命令含未归类片段，使用默认沙箱策略", command, None)
+    }
+
+    // --- 主入口 ---
+
+    /// 分类命令，返回四层分类结果 + 基础策略 + 额外权限。
+    ///
+    /// 顶层链式命令先拆段再合并。跨分隔符的整句模式（fork bomb）仍对原文做
+    /// destructive 检查，避免拆开后漏掉。
+    pub fn classify(&self, command: &str) -> Classification {
+        let segments = chain::split_chain(command);
+        let segments = match segments {
+            Some(segments) => segments,
+            None => return self.classify_simple(command),
+        };
+
+        let parts = parse_command(command);
+        let (ok, reason) = self.is_destructive(&parts, command);
+        if ok {
+            return pack("destructive", reason, command, None);
+        }
+        self.classify_chain(command, &segments)
+    }
