@@ -39,3 +39,44 @@ impl NetworkPolicyAdapter {
         )
     }
 
+    async fn request(
+        &self,
+        method: Method,
+        suffix: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            method,
+            self.url(suffix),
+            &self.config.retry_policy,
+            bearer_headers(&self.config),
+            body,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        parse_json(response).await
+    }
+}
+
+fn decode<T: serde::de::DeserializeOwned>(value: serde_json::Value) -> Result<T> {
+    serde_json::from_value(value).map_err(|error| SandboxException::new(error.to_string()))
+}
+
+#[async_trait]
+impl CredentialVault for NetworkPolicyAdapter {
+    async fn create(
+        &self,
+        credentials: Vec<Credential>,
+        bindings: Vec<CredentialBinding>,
+    ) -> Result<CredentialVaultState> {
+        let body = serde_json::json!({ "credentials": credentials, "bindings": bindings });
+        decode(self.request(Method::POST, "credential-vault", Some(body)).await?)
+    }
+
+    async fn get(&self) -> Result<CredentialVaultState> {
+        decode(self.request(Method::GET, "credential-vault", None).await?)
