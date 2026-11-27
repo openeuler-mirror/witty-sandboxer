@@ -175,3 +175,61 @@ impl Sandboxes for SandboxesAdapter {
         body.insert("timeout".into(), serde_json::json!(timeout.as_secs()));
         if let Some(metadata) = metadata {
             body.insert("metadata".into(), serde_json::json!(metadata));
+        }
+        if let Some(policy) = network_policy {
+            body.insert("networkPolicy".into(), serde_json::json!(policy));
+        }
+        if let Some(extensions) = extensions {
+            body.insert("extensions".into(), serde_json::json!(extensions));
+        }
+        let value = self
+            .request(Method::POST, "/sandboxes", Some(serde_json::Value::Object(body)))
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid create response: {error}")))
+    }
+
+    async fn get_sandbox_info(&self, sandbox_id: &str) -> Result<SandboxInfo> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/sandboxes/{}", quote_path_segment(sandbox_id)),
+                None,
+            )
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid sandbox info: {error}")))
+    }
+
+    async fn list_sandboxes(&self, filter: SandboxFilter) -> Result<PagedSandboxInfos> {
+        let mut query: Vec<String> = Vec::new();
+        if let Some(states) = &filter.states {
+            query.push(format!("states={}", states.join(",")));
+        }
+        if let Some(metadata) = &filter.metadata {
+            query.push(format!("metadata={}", encode_metadata_filter(metadata)));
+        }
+        if let Some(page_size) = filter.page_size {
+            query.push(format!("pageSize={page_size}"));
+        }
+        if let Some(page) = filter.page {
+            query.push(format!("page={page}"));
+        }
+        let suffix = if query.is_empty() {
+            "/sandboxes".to_string()
+        } else {
+            format!("/sandboxes?{}", query.join("&"))
+        };
+        let value = self.request(Method::GET, &suffix, None).await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid sandbox list: {error}")))
+    }
+
+    async fn patch_sandbox_metadata(
+        &self,
+        sandbox_id: &str,
+        patch: HashMap<String, Option<String>>,
+    ) -> Result<SandboxInfo> {
+        let value = self
+            .request(
+                Method::PATCH,
