@@ -160,3 +160,57 @@ impl AsyncPoolStateStore for AsyncRedisPoolStateStore {
             .await;
     }
 
+    async fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration) {
+        self.redis
+            .hset(
+                &self.pool_key(pool_name, "meta"),
+                "idle_ttl_ms",
+                &idle_ttl.as_millis().to_string(),
+            )
+            .await;
+    }
+
+    async fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState {
+        match self
+            .redis
+            .hgetall(&self.pool_key(pool_name, "destroy"))
+            .await
+            .get("state")
+            .map(String::as_str)
+        {
+            Some("destroying") => PoolDestroyState::Destroying,
+            Some("destroyed") => PoolDestroyState::Destroyed,
+            _ => PoolDestroyState::Active,
+        }
+    }
+
+    async fn begin_destroy(&self, pool_name: &str, owner_id: &str) {
+        self.redis
+            .hset(&self.pool_key(pool_name, "destroy"), "state", "destroying")
+            .await;
+        self.redis
+            .hset(&self.pool_key(pool_name, "destroy"), "owner", owner_id)
+            .await;
+    }
+
+    async fn clear_pool_state(&self, pool_name: &str) {
+        self.redis
+            .del(&[
+                self.pool_key(pool_name, "idle"),
+                self.pool_key(pool_name, "primary"),
+            ])
+            .await;
+    }
+
+    async fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState) {
+        let destroy_key = self.pool_key(pool_name, "destroy");
+        let owner = self.redis.hgetall(&destroy_key).await.get("owner").cloned();
+        if owner.as_deref() == Some(owner_id) {
+            let value = match state {
+                PoolDestroyState::Destroyed => "destroyed",
+                _ => "destroying",
+            };
+            self.redis.hset(&destroy_key, "state", value).await;
+        }
+    }
+}
