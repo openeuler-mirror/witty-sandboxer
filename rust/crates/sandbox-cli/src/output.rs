@@ -90,3 +90,49 @@ impl OutputFormatter {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Data rendering
+    // ------------------------------------------------------------------
+
+    pub fn print_json(&self, data: &Value) {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(data).unwrap_or_else(|_| "null".into())
+        );
+    }
+
+    /// Minimal YAML emitter for the JSON subset used by CLI output.
+    pub fn print_yaml(&self, data: &Value) {
+        println!("{}", to_yaml(data, 0));
+    }
+
+    pub fn print_dict(&self, data: &Value) {
+        match self.fmt {
+            OutputFormat::Json => self.print_json(data),
+            OutputFormat::Yaml => self.print_yaml(data),
+            OutputFormat::Table => self.print_kv_table(data),
+        }
+    }
+
+    pub fn print_rows(&self, rows: &[Value], columns: &[&str]) {
+        match self.fmt {
+            OutputFormat::Json => self.print_json(&Value::Array(rows.to_vec())),
+            OutputFormat::Yaml => self.print_yaml(&Value::Array(rows.to_vec())),
+            OutputFormat::Table => self.print_table(rows, columns),
+        }
+    }
+
+    pub fn print_text(&self, text: &str) {
+        println!("{text}");
+    }
+
+    fn print_kv_table(&self, data: &Value) {
+        let Some(map) = data.as_object() else {
+            self.print_json(data);
+            return;
+        };
+        for (key, value) in map {
+            println!("{key}\t{}", render_cell(value));
+        }
+    }
+
