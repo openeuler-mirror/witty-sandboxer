@@ -56,3 +56,31 @@ pub fn parse_key_value(value: &str) -> Result<(String, String), String> {
 /// Parse repeated `KEY=VALUE` tokens into a map.
 pub fn parse_key_values(values: &[String]) -> Result<HashMap<String, String>, String> {
     let mut out = HashMap::new();
+    for raw in values {
+        let (key, val) = parse_key_value(raw)?;
+        out.insert(key, val);
+    }
+    Ok(out)
+}
+
+/// Resolve a command-scoped output format (`select_output_format`).
+pub fn select_output_format(
+    requested: Option<&str>,
+    allowed: &[&str],
+    fallback: &str,
+) -> Result<String, String> {
+    match requested {
+        Some(fmt) => {
+            let fmt = fmt.to_lowercase();
+            if allowed.contains(&fmt.as_str()) {
+                Ok(fmt)
+            } else {
+                Err(format!(
+                    "This command does not support `-o {fmt}`. Allowed values: {}.",
+                    allowed.join(", ")
+                ))
+            }
+        }
+        None => Ok(fallback.to_string()),
+    }
+}
