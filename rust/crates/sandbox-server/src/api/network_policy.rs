@@ -38,3 +38,43 @@ pub trait FsbPolicyBackend: Send + Sync {
 /// Placeholder backend until the fast-sandbox service is ported.
 pub struct UnimplementedFsbPolicyBackend;
 
+fn unsupported() -> ApiError {
+    ApiError::not_implemented("fsb network policy backend not implemented yet")
+}
+
+impl FsbPolicyBackend for UnimplementedFsbPolicyBackend {
+    fn get_network_policy(&self, _id: &str) -> Result<serde_json::Value, ApiError> {
+        Err(unsupported())
+    }
+    fn replace_network_policy(
+        &self,
+        _id: &str,
+        _p: NetworkPolicy,
+    ) -> Result<serde_json::Value, ApiError> {
+        Err(unsupported())
+    }
+    fn patch_network_policy(
+        &self,
+        _id: &str,
+        _r: Vec<NetworkRule>,
+    ) -> Result<serde_json::Value, ApiError> {
+        Err(unsupported())
+    }
+    fn delete_network_policy_rules(
+        &self,
+        _id: &str,
+        _t: Vec<String>,
+    ) -> Result<serde_json::Value, ApiError> {
+        Err(unsupported())
+    }
+}
+
+#[derive(Clone)]
+pub struct PolicyState {
+    pub fsb: std::sync::Arc<dyn FsbPolicyBackend>,
+}
+
+impl Default for PolicyState {
+    fn default() -> Self {
+        Self {
+            fsb: std::sync::Arc::new(UnimplementedFsbPolicyBackend),
