@@ -56,3 +56,32 @@ where
                     method,
                     &outcome,
                     retries_used,
+                    policy,
+                    started.elapsed(),
+                    false,
+                    body_replayable,
+                ) {
+                    return Err(exception.into());
+                }
+                outcome
+            }
+        };
+
+        retries_used += 1;
+        let backoff = compute_backoff(retries_used - 1, policy, previous_sleep, &mut rng);
+        previous_sleep = backoff;
+        if let Some(hook) = &policy.on_retry {
+            hook(&RetryEvent {
+                attempt: retries_used + 1,
+                retries_used,
+                method: method.to_string(),
+                url: url.to_string(),
+                cause: outcome.cause,
+                status_code: outcome.status_code,
+                backoff,
+                request_id: None,
+            });
+        }
+        sleep(backoff);
+    }
+}
