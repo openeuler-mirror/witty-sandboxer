@@ -349,3 +349,61 @@ impl Sandboxes for SandboxesAdapter {
         let value = self
             .request(
                 Method::POST,
+                &format!("/sandboxes/{}/snapshots", quote_path_segment(sandbox_id)),
+                Some(body),
+            )
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid snapshot: {error}")))
+    }
+
+    async fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/snapshots/{}", quote_path_segment(snapshot_id)),
+                None,
+            )
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid snapshot: {error}")))
+    }
+
+    async fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos> {
+        let mut query: Vec<String> = Vec::new();
+        if let Some(sandbox_id) = &filter.sandbox_id {
+            query.push(format!("sandboxId={}", quote_path_segment(sandbox_id)));
+        }
+        if let Some(name) = &filter.name {
+            query.push(format!("name={}", quote_path_segment(name)));
+        }
+        if let Some(states) = &filter.states {
+            query.push(format!("states={}", states.join(",")));
+        }
+        if let Some(page_size) = filter.page_size {
+            query.push(format!("pageSize={page_size}"));
+        }
+        if let Some(page) = filter.page {
+            query.push(format!("page={page}"));
+        }
+        let suffix = if query.is_empty() {
+            "/snapshots".to_string()
+        } else {
+            format!("/snapshots?{}", query.join("&"))
+        };
+        let value = self.request(Method::GET, &suffix, None).await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid snapshot list: {error}")))
+    }
+
+    async fn delete_snapshot(&self, snapshot_id: &str) -> Result<()> {
+        self.request(
+            Method::DELETE,
+            &format!("/snapshots/{}", quote_path_segment(snapshot_id)),
+            None,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo> {
