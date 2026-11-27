@@ -106,3 +106,57 @@ impl std::fmt::Display for Execution {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let mut parts: Vec<String> = Vec::new();
         if !self.logs.stdout.is_empty() || !self.result.is_empty() {
+            parts.push(self.text());
+        }
+        if !self.logs.stderr.is_empty() {
+            let stderr = self
+                .logs
+                .stderr
+                .iter()
+                .map(|m| m.text.trim_end_matches('\n'))
+                .collect::<Vec<_>>()
+                .join("\n");
+            parts.push(format!("[stderr]\n{stderr}"));
+        }
+        if let Some(err) = &self.error {
+            parts.push(format!("[error] {}: {}", err.name, err.value));
+        }
+        f.write_str(&parts.join("\n"))
+    }
+}
+
+/// Async output handler type (Python `AsyncOutputHandler`).
+pub type AsyncOutputHandler = std::sync::Arc<
+    dyn Fn(serde_json::Value) -> futures::future::BoxFuture<'static, ()> + Send + Sync,
+>;
+
+/// Grouped execution event handlers.
+#[derive(Clone, Default)]
+pub struct ExecutionHandlers {
+    pub on_stdout: Option<AsyncOutputHandler>,
+    pub on_stderr: Option<AsyncOutputHandler>,
+    pub on_result: Option<AsyncOutputHandler>,
+    pub on_execution_complete: Option<AsyncOutputHandler>,
+    pub on_error: Option<AsyncOutputHandler>,
+    pub on_init: Option<AsyncOutputHandler>,
+    /// When true, messages are only delivered to handlers (no accumulation).
+    pub skip_accumulation: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunCommandOpts {
+    #[serde(default)]
+    pub background: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub working_directory: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "opt_secs")]
+    pub timeout: Option<Duration>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envs: Option<HashMap<String, String>>,
+}
+
+impl RunCommandOpts {
