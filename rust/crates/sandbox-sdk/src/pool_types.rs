@@ -202,3 +202,53 @@ pub trait PoolStateStore: Send + Sync {
     fn begin_destroy(&self, pool_name: &str, owner_id: &str);
     fn clear_pool_state(&self, pool_name: &str);
     fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState);
+}
+
+/// Async pool state store (`AsyncPoolStateStore` Protocol).
+#[async_trait::async_trait]
+pub trait AsyncPoolStateStore: Send + Sync {
+    async fn try_take_idle(&self, pool_name: &str) -> Option<String>;
+    async fn put_idle(&self, pool_name: &str, sandbox_id: &str);
+    async fn remove_idle(&self, pool_name: &str, sandbox_id: &str);
+    async fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool;
+    async fn renew_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool;
+    async fn release_primary_lock(&self, pool_name: &str, owner_id: &str);
+    async fn reap_expired_idle(&self, pool_name: &str, now: DateTime<Utc>);
+    async fn snapshot_counters(&self, pool_name: &str) -> StoreCounters;
+    async fn snapshot_idle_entries(&self, pool_name: &str) -> Vec<IdleEntry>;
+    async fn get_max_idle(&self, pool_name: &str) -> Option<i64>;
+    async fn set_max_idle(&self, pool_name: &str, max_idle: i64);
+    async fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration);
+    async fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState;
+    async fn begin_destroy(&self, pool_name: &str, owner_id: &str);
+    async fn clear_pool_state(&self, pool_name: &str);
+    async fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState);
+}
+
+/// Default acquire minimum remaining TTL cap (60s).
+pub const DEFAULT_ACQUIRE_MIN_REMAINING_TTL_CAP: Duration = Duration::from_secs(60);
+
+pub fn default_acquire_min_remaining_ttl(idle_timeout: Duration) -> Duration {
+    if idle_timeout.is_zero() {
+        return Duration::ZERO;
+    }
+    let half = idle_timeout / 2;
+    half.min(DEFAULT_ACQUIRE_MIN_REMAINING_TTL_CAP)
+}
+
+/// Take an idle entry only when it has at least `min_remaining_ttl` left.
+pub fn try_take_idle_with_min_ttl<S: PoolStateStore>(
+    store: &S,
+    pool_name: &str,
+    min_remaining_ttl: Duration,
+) -> Option<String> {
+    let now = Utc::now();
+    for entry in store.snapshot_idle_entries(pool_name) {
+        let remaining = entry.expires_at - now;
+        if remaining >= chrono::Duration::from_std(min_remaining_ttl).unwrap_or_default() {
+            store.remove_idle(pool_name, &entry.sandbox_id);
+            return Some(entry.sandbox_id);
+        }
+    }
+    None
+}
