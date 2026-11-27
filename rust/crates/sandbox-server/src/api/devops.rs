@@ -130,3 +130,47 @@ pub async fn get_sandbox_diagnostics_summary(
 
     sections.push(String::new());
     sections.push("-".repeat(40));
+    sections.push("INSPECT".to_string());
+    sections.push("-".repeat(40));
+    match sandbox_service().get_sandbox_inspect(&sandbox_id) {
+        Ok(text) => sections.push(text),
+        Err(err) => return Err(err),
+    }
+
+    sections.push(String::new());
+    sections.push("-".repeat(40));
+    sections.push("EVENTS".to_string());
+    sections.push("-".repeat(40));
+    match sandbox_service().get_sandbox_events(&sandbox_id, q.event_limit) {
+        Ok(text) => sections.push(text),
+        Err(err) => return Err(err),
+    }
+
+    sections.push(String::new());
+    sections.push("-".repeat(40));
+    sections.push(format!("LOGS (last {} lines)", q.tail));
+    sections.push("-".repeat(40));
+    match sandbox_service().get_sandbox_logs(&sandbox_id, q.tail, None, None) {
+        Ok(text) => sections.push(text),
+        Err(err) => return Err(err),
+    }
+
+    Ok((StatusCode::OK, sections.join("\n") + "\n").into_response())
+}
+
+pub fn router() -> Router {
+    Router::new()
+        .route("/sandboxes/:sandbox_id/diagnostics/logs", get(get_sandbox_logs))
+        .route(
+            "/sandboxes/:sandbox_id/diagnostics/inspect",
+            get(get_sandbox_inspect),
+        )
+        .route(
+            "/sandboxes/:sandbox_id/diagnostics/events",
+            get(get_sandbox_events),
+        )
+        .route(
+            "/sandboxes/:sandbox_id/diagnostics/summary",
+            get(get_sandbox_diagnostics_summary),
+        )
+}
