@@ -53,3 +53,30 @@ pub fn run() -> i32 {
 }
 
 fn run_classify(command: &str, as_json: bool) {
+    let result = CommandClassifier::new().classify(command);
+    if as_json {
+        // ensure_ascii=False：serde_json 默认按 UTF-8 输出中文。
+        match serde_json::to_string_pretty(&result) {
+            Ok(text) => println!("{text}"),
+            Err(err) => eprintln!("JSON 序列化失败: {err}"),
+        }
+        return;
+    }
+    println!("命令: {command}");
+    println!("分类: {}", result.decision);
+    println!("原因: {}", result.reason);
+    if let Some(perms) = &result.additional_permissions {
+        match serde_json::to_string(perms) {
+            Ok(text) => println!("额外权限: {text}"),
+            Err(err) => eprintln!("JSON 序列化失败: {err}"),
+        }
+    }
+}
+
+fn run_policy(command: &str, cwd: &str) {
+    let result = generate_sandbox_policy(command, cwd);
+    match serde_json::to_string_pretty(&result) {
+        Ok(text) => println!("{text}"),
+        Err(err) => eprintln!("JSON 序列化失败: {err}"),
+    }
+}
