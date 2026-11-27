@@ -78,3 +78,43 @@ impl Default for PolicyState {
     fn default() -> Self {
         Self {
             fsb: std::sync::Arc::new(UnimplementedFsbPolicyBackend),
+        }
+    }
+}
+
+fn is_fsb(sandbox_id: &str) -> bool {
+    sandbox_id.starts_with("fsb-")
+}
+
+pub async fn get_network_policy(
+    State(state): State<PolicyState>,
+    Path(sandbox_id): Path<String>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if is_fsb(&sandbox_id) {
+        return Ok(Json(state.fsb.get_network_policy(&sandbox_id)?));
+    }
+    // TODO(rust-rewrite): proxy to the sandbox egress sidecar (port 18080).
+    Err(ApiError::not_implemented(
+        "network policy proxying for non-fsb sandboxes is not implemented yet",
+    ))
+}
+
+pub async fn replace_network_policy(
+    State(state): State<PolicyState>,
+    Path(sandbox_id): Path<String>,
+    Json(policy): Json<NetworkPolicy>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if is_fsb(&sandbox_id) {
+        return Ok(Json(state.fsb.replace_network_policy(&sandbox_id, policy)?));
+    }
+    Err(ApiError::not_implemented(
+        "network policy proxying for non-fsb sandboxes is not implemented yet",
+    ))
+}
+
+pub async fn patch_network_policy(
+    State(state): State<PolicyState>,
+    Path(sandbox_id): Path<String>,
+    Json(rules): Json<Vec<NetworkRule>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    if is_fsb(&sandbox_id) {
