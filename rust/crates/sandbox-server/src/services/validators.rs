@@ -190,3 +190,67 @@ pub fn ensure_valid_volume_name(name: &str) -> Result<(), ApiError> {
     }
     if name.len() > 63 {
         return Err(bad(
+            SandboxErrorCodes::INVALID_VOLUME_NAME,
+            format!("Volume name '{name}' exceeds maximum length of 63 characters."),
+        ));
+    }
+    if !VOLUME_NAME_RE.is_match(name) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_VOLUME_NAME,
+            format!("Volume name '{name}' is not a valid DNS label."),
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_valid_mount_path(mount_path: &str) -> Result<(), ApiError> {
+    if mount_path.is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_MOUNT_PATH,
+            "Mount path cannot be empty.",
+        ));
+    }
+    if !mount_path.starts_with('/') {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_MOUNT_PATH,
+            format!("Mount path '{mount_path}' must be an absolute path starting with '/'."),
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_valid_sub_path(sub_path: Option<&str>) -> Result<(), ApiError> {
+    let Some(sub_path) = sub_path else {
+        return Ok(());
+    };
+    if sub_path.is_empty() {
+        return Ok(());
+    }
+    if sub_path.starts_with('/') {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_SUB_PATH,
+            format!("SubPath '{sub_path}' must be a relative path, not absolute."),
+        ));
+    }
+    for part in sub_path.split('/') {
+        if part == ".." {
+            return Err(bad(
+                SandboxErrorCodes::INVALID_SUB_PATH,
+                format!("SubPath '{sub_path}' contains path traversal '..' which is not allowed."),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub fn ensure_valid_host_path(path: &str, allowed_prefixes: Option<&[String]>) -> Result<(), ApiError> {
+    if path.is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_HOST_PATH,
+            "Host path cannot be empty.",
+        ));
+    }
+    if !HOST_PATH_RE.is_match(path) {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_HOST_PATH,
+            format!("Host path '{path}' must be an absolute path."),
