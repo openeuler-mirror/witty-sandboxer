@@ -148,3 +148,53 @@ impl SandboxSync {
         block_on(self.inner.isolation())
     }
 
+    pub fn diagnostics(&self) -> Arc<dyn Diagnostics> {
+        self.inner.diagnostics()
+    }
+
+    pub fn egress(&self) -> Result<Arc<dyn Egress>> {
+        block_on(self.inner.egress())
+    }
+
+    pub fn credential_vault(&self) -> Result<Arc<dyn Egress>> {
+        block_on(self.inner.credential_vault())
+    }
+
+    // ------------------------------------------------------------------
+    // Info / endpoint / lifecycle
+    // ------------------------------------------------------------------
+
+    pub fn get_info(&self) -> Result<SandboxInfo> {
+        block_on(self.inner.get_info())
+    }
+
+    pub fn get_endpoint(&self, port: u16) -> Result<SandboxEndpoint> {
+        block_on(self.inner.get_endpoint(port))
+    }
+
+    pub fn get_signed_endpoint(&self, port: u16, expires: i64) -> Result<SandboxEndpoint> {
+        block_on(self.inner.get_signed_endpoint(port, expires))
+    }
+
+    pub fn get_metrics(&self) -> Result<SandboxMetrics> {
+        block_on(self.inner.get_metrics())
+    }
+
+    pub fn get_diagnostic_logs(&self, scope: &str) -> Result<DiagnosticContent> {
+        block_on(self.inner.get_diagnostic_logs(scope))
+    }
+
+    pub fn get_diagnostic_events(&self, scope: &str) -> Result<DiagnosticContent> {
+        block_on(self.inner.get_diagnostic_events(scope))
+    }
+
+    pub fn renew(&self, timeout: Duration) -> Result<SandboxRenewResponse> {
+        block_on(self.inner.renew(timeout))
+    }
+
+    pub fn renew_until(&self, expires_at: DateTime<Utc>) -> Result<SandboxRenewResponse> {
+        block_on(self.inner.renew_until(expires_at))
+    }
+
+    pub fn patch_metadata(
+        &self,
