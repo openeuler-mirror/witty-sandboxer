@@ -43,3 +43,47 @@ pub fn nic_name_rank(name: &str) -> i32 {
 }
 
 /// Return the addr when it is a usable non-loopback, non-link-local IPv4.
+pub fn usable_ipv4(ip: &str) -> Option<Ipv4Addr> {
+    let addr: IpAddr = ip.parse().ok()?;
+    let v4 = match addr {
+        IpAddr::V4(v4) => v4,
+        IpAddr::V6(_) => return None,
+    };
+    if v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() {
+        return None;
+    }
+    Some(v4)
+}
+
+/// Pick the host's intranet IPv4 from `(name, ips)` interface entries.
+///
+/// Prefers known NIC names, then RFC1918 private addresses.
+pub fn select_client_ip(nics: &[(String, Vec<String>)]) -> String {
+    let mut best = String::new();
+    let mut best_rank = 0i32;
+    let mut best_private = false;
+    let mut found = false;
+
+    for (name, ips) in nics {
+        if is_virtual_nic(name) {
+            continue;
+        }
+        let rank = nic_name_rank(name);
+        for ip in ips {
+            let addr = match usable_ipv4(ip) {
+                Some(a) => a,
+                None => continue,
+            };
+            let private = addr.is_private();
+            if !found || rank < best_rank || (rank == best_rank && private && !best_private) {
+                best = ip.clone();
+                best_rank = rank;
+                best_private = private;
+                found = true;
+            }
+        }
+    }
+    best
+}
+
+/// Enumerate `(name, [ipv4])`. Rust std cannot list interfaces; this probes
