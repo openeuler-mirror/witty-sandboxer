@@ -29,3 +29,34 @@ pub fn extract_shell_commands(parts: &[String], tables: &RuleTables) -> Option<V
         .iter()
         .any(|op| script.contains(op.as_str()))
     {
+        return None;
+    }
+
+    let mut result: Vec<Vec<String>> = Vec::new();
+    for piece in split_shell_script(script) {
+        let piece = piece.trim();
+        if piece.is_empty() {
+            continue;
+        }
+        match shell_words::split(piece) {
+            Ok(words) => result.push(words),
+            Err(_) => return None,
+        }
+    }
+    if result.is_empty() {
+        None
+    } else {
+        Some(result)
+    }
+}
+
+/// 检查命令是否匹配规则列表（对应 `_check_rules`）。
+pub fn check_rules(
+    rules: &[Rule],
+    parts: &[String],
+    full_cmd: &str,
+) -> (bool, String) {
+    for rule in rules {
+        let (matched, reason) = match_rule(rule, parts, full_cmd);
+        if matched {
+            return (true, reason);
