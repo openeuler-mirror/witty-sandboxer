@@ -46,3 +46,51 @@ impl ExecutionEventDispatcher {
     }
 
     async fn call(
+        &self,
+        handler: Option<&crate::models::execd::AsyncOutputHandler>,
+        value: serde_json::Value,
+    ) {
+        if let Some(handler) = handler {
+            handler(value).await;
+        }
+    }
+
+    async fn handle_init(&mut self, node: &EventNode, timestamp: i64) {
+        let init = ExecutionInit {
+            id: node.text.clone().unwrap_or_default(),
+            timestamp,
+        };
+        self.execution.id = Some(init.id.clone());
+        let handler = self.handlers.as_ref().and_then(|h| h.on_init.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&init).unwrap_or_default())
+            .await;
+    }
+
+    async fn handle_stdout(&mut self, node: &EventNode, timestamp: i64) {
+        let message = OutputMessage {
+            text: node.text.clone().unwrap_or_default(),
+            timestamp,
+            is_error: false,
+        };
+        if !self.skip_accumulation() {
+            self.execution.logs.add_stdout(message.clone());
+        }
+        let handler = self.handlers.as_ref().and_then(|h| h.on_stdout.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&message).unwrap_or_default())
+            .await;
+    }
+
+    async fn handle_stderr(&mut self, node: &EventNode, timestamp: i64) {
+        let message = OutputMessage {
+            text: node.text.clone().unwrap_or_default(),
+            timestamp,
+            is_error: true,
+        };
+        if !self.skip_accumulation() {
+            self.execution.logs.add_stderr(message.clone());
+        }
+        let handler = self.handlers.as_ref().and_then(|h| h.on_stderr.clone());
+        self.call(handler.as_ref(), serde_json::to_value(&message).unwrap_or_default())
+            .await;
+    }
+
