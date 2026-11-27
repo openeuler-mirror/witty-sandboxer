@@ -55,3 +55,31 @@ impl ApiError {
 
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(StatusCode::INTERNAL_SERVER_ERROR, DEFAULT_ERROR_CODE, message)
+    }
+}
+
+impl std::fmt::Display for ApiError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[{}] {}", self.code, self.message)
+    }
+}
+
+impl std::error::Error for ApiError {}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let body = ErrorResponse {
+            code: self.code,
+            message: self.message,
+        };
+        (self.status, Json(body)).into_response()
+    }
+}
+
+impl From<crate::services::diagnostics::DiagnosticResult> for ApiError {
+    fn from(_result: crate::services::diagnostics::DiagnosticResult) -> Self {
+        // Diagnostic results are successes; this conversion exists only so
+        // helper signatures that return `Result<T, ApiError>` compose cleanly.
+        ApiError::internal("unexpected diagnostic conversion")
+    }
+}
