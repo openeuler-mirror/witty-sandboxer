@@ -54,3 +54,59 @@ impl ReadinessBudget {
             last_error: None,
         })
     }
+
+    pub fn expired(&self) -> SandboxException {
+        let detail = match (&self.context, &self.last_error) {
+            (_, Some(error)) => format!("Last error: {error}"),
+            (Some(_), None) => "Health check has not succeeded".to_string(),
+            (None, None) => "Endpoint has not been resolved".to_string(),
+        };
+        let message = match &self.context {
+            Some(context) => format!(
+                "Sandbox health check timed out after {}s ({} attempts). {detail}. {context}.",
+                self.timeout.as_secs_f64(),
+                self.attempts
+            ),
+            None => format!("Sandbox readiness timed out. {detail}"),
+        };
+        SandboxReadyTimeoutException::new(message).into()
+    }
+
+    pub fn remaining(&self) -> Result<Duration> {
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Err(self.expired());
+        }
+        Ok(remaining)
+    }
+
+    /// 404 + `KUBERNETES::POD_IP_NOT_AVAILABLE` is transient during startup.
+    pub fn retryable(error: &SandboxException) -> bool {
+        let text = error.to_string();
+        text.contains("POD_IP_NOT_AVAILABLE")
+    }
+
+    pub async fn run<F, Fut, T>(&mut self, action: F) -> Result<T>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T>>,
+    {
+        let remaining = self.remaining()?;
+        let result = tokio::time::timeout(remaining, action())
+            .await
+            .map_err(|_| self.expired())??;
+        self.remaining()?;
+        Ok(result)
+    }
+
+    pub async fn endpoint<F, Fut, T>(&mut self, mut action: F) -> Result<T>
+    where
+        F: FnMut() -> Fut,
+        Fut: Future<Output = Result<T>>,
+    {
+        loop {
+            match self.run(&mut action).await {
+                Ok(value) => return Ok(value),
+                Err(error) => {
+                    if !Self::retryable(&error) {
+                        return Err(error);
