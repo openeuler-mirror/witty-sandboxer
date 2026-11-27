@@ -136,3 +136,48 @@ impl OutputFormatter {
         }
     }
 
+    fn print_table(&self, rows: &[Value], columns: &[&str]) {
+        let mut widths: Vec<usize> = columns.iter().map(|c| c.len()).collect();
+        for row in rows {
+            for (idx, col) in columns.iter().enumerate() {
+                let len = render_cell(row.get(*col).unwrap_or(&Value::Null)).chars().count();
+                if len > widths[idx] {
+                    widths[idx] = len;
+                }
+            }
+        }
+
+        let header: Vec<String> = columns
+            .iter()
+            .zip(&widths)
+            .map(|(c, w)| format!("{:<width$}", c.to_uppercase(), width = w))
+            .collect();
+        println!("{}", header.join("  "));
+
+        for row in rows {
+            let cells: Vec<String> = columns
+                .iter()
+                .zip(&widths)
+                .map(|(col, w)| {
+                    format!(
+                        "{:<width$}",
+                        render_cell(row.get(*col).unwrap_or(&Value::Null)),
+                        width = w
+                    )
+                })
+                .collect();
+            println!("{}", cells.join("  "));
+        }
+    }
+}
+
+fn status_value(title: &str) -> Value {
+    Value::String(title.to_string())
+}
+
+fn render_cell(value: &Value) -> String {
+    match value {
+        Value::Null => "-".into(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    }
