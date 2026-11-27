@@ -56,3 +56,61 @@ impl SnapshotServiceApi for UnimplementedSnapshotService {
         Err(ApiError::not_implemented("snapshot management is not implemented yet"))
     }
     fn delete_snapshot(&self, _snapshot_id: &str) -> Result<(), ApiError> {
+        Err(ApiError::not_implemented("snapshot management is not implemented yet"))
+    }
+}
+
+static SNAPSHOT_SERVICE: OnceLock<Arc<dyn SnapshotServiceApi>> = OnceLock::new();
+
+fn snapshot_service() -> &'static Arc<dyn SnapshotServiceApi> {
+    SNAPSHOT_SERVICE.get_or_init(|| Arc::new(UnimplementedSnapshotService))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListSandboxesQuery {
+    #[serde(default)]
+    state: Option<String>,
+    #[serde(default)]
+    metadata: Option<String>,
+    #[serde(default = "default_page")]
+    page: u32,
+    #[serde(default = "default_page_size")]
+    page_size: u32,
+}
+
+fn default_page() -> u32 {
+    1
+}
+fn default_page_size() -> u32 {
+    20
+}
+
+fn parse_metadata_filter(metadata: &str) -> Result<std::collections::BTreeMap<String, String>, ApiError> {
+    let mut map = std::collections::BTreeMap::new();
+    for pair in metadata.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (k, v) = pair.split_once('=').ok_or_else(|| {
+            ApiError::bad_request_with_code(
+                "INVALID_METADATA_FORMAT",
+                format!("Invalid metadata format: '{pair}'"),
+            )
+        })?;
+        map.insert(k.to_string(), v.to_string());
+    }
+    Ok(map)
+}
+
+pub async fn create_sandbox(
+    Json(request): Json<CreateSandboxRequest>,
+) -> Result<impl IntoResponse, ApiError> {
+    request.validate().map_err(ApiError::bad_request)?;
+    crate::extensions::validation::validate_extensions(request.extensions.as_ref())?;
+    let response: CreateSandboxResponse = sandbox_service().create_sandbox(request).await?;
+    Ok((StatusCode::ACCEPTED, Json(response)))
+}
+
+pub async fn list_sandboxes(
+    Query(q): Query<ListSandboxesQuery>,
