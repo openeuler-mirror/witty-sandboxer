@@ -98,3 +98,52 @@ pub async fn proxy_sandbox_endpoint_request(
         ));
     }
 
+    let endpoint = sandbox_service().get_endpoint(&sandbox_id, port, true, None, false)?;
+    let target = build_proxy_target_url(&endpoint.endpoint, &rest);
+
+    let body_bytes = axum::body::to_bytes(body, 64 * 1024 * 1024)
+        .await
+        .map_err(|e| ApiError::bad_request(format!("failed to read request body: {e}")))?;
+
+    let client = reqwest::Client::new();
+    let method = reqwest::Method::from_bytes(parts.method.as_str().as_bytes())
+        .map_err(|e| ApiError::internal(format!("invalid method: {e}")))?;
+    let mut builder = client.request(method, &target).body(body_bytes.to_vec());
+    for (name, value) in filter_proxy_headers(&parts.headers).iter() {
+        builder = builder.header(name.as_str(), value.as_bytes());
+    }
+
+    let backend = builder
+        .send()
+        .await
+        .map_err(|e| ApiError::internal(format!("upstream request failed: {e}")))?;
+
+    let status = StatusCode::from_u16(backend.status().as_u16())
+        .unwrap_or(StatusCode::BAD_GATEWAY);
+    let mut response_headers = HeaderMap::new();
+    for (name, value) in backend.headers().iter() {
+        let key = name.as_str().to_ascii_lowercase();
+        if SERVER_GENERATED_RESPONSE_HEADERS.contains(key.as_str()) {
+            continue;
+        }
+        if let (Ok(hn), Ok(hv)) = (
+            HeaderName::from_bytes(name.as_str().as_bytes()),
+            HeaderValue::from_bytes(value.as_bytes()),
+        ) {
+            response_headers.insert(hn, hv);
+        }
+    }
+
+    let bytes = backend
+        .bytes()
+        .await
+        .map_err(|e| ApiError::internal(format!("failed to read upstream body: {e}")))?;
+
+    Ok((status, response_headers, bytes).into_response())
+}
+
+pub async fn proxy_sandbox_endpoint_root(
+    Path((sandbox_id, port)): Path<(String, u16)>,
+    request: Request<Body>,
+) -> Result<Response, ApiError> {
+    proxy_sandbox_endpoint_request(Path((sandbox_id, port, String::new())), request).await
