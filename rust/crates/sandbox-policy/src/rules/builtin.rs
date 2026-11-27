@@ -181,3 +181,64 @@ pub fn safe_conditional() -> Vec<Rule> {
         Rule {
             command: Some("find".to_string()),
             deny_args: Some(
+                [
+                    "-exec",
+                    "-execdir",
+                    "-ok",
+                    "-okdir",
+                    "-delete",
+                    "-fls",
+                    "-fprint",
+                    "-fprint0",
+                    "-fprintf",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            ),
+            reason: Some("文件查找（不含执行/删除参数）".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("rg".to_string()),
+            deny_args: Some(
+                [
+                    "--pre",
+                    "--pre=",
+                    "--hostname-bin",
+                    "--hostname-bin=",
+                    "--search-zip",
+                    "-z",
+                ]
+                .iter()
+                .map(|s| s.to_string())
+                .collect(),
+            ),
+            reason: Some("Ripgrep（不含外部命令调用）".to_string()),
+            ..Default::default()
+        },
+    ]
+}
+
+/// Shell 不安全操作符（用于 bash -c 解析）。
+pub fn shell_unsafe_operators() -> Vec<String> {
+    [">", "<", ">>", "(", ")", "`", "$("]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// 允许出现在安全链式命令中的分隔符。
+pub fn shell_safe_operators() -> Vec<String> {
+    ["&&", "||", ";", "|"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// 额外权限配置 - default 命令的网络/路径权限。
+/// 更具体的规则放前面，优先匹配。
+pub fn permission_rules() -> Vec<Rule> {
+    vec![
+        // 网络 + 额外写路径（更具体的规则放前面，优先匹配）
+        Rule {
