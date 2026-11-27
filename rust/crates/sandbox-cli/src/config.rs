@@ -159,3 +159,56 @@ pub fn resolve_config(cli: &CliOverrides) -> ResolvedConfig {
         .or_else(|| env_non_empty("OPEN_SANDBOX_API_KEY"))
         .or_else(|| conn.api_key.clone());
     let domain = cli
+        .domain
+        .clone()
+        .or_else(|| env_non_empty("OPEN_SANDBOX_DOMAIN"))
+        .or_else(|| conn.domain.clone());
+    let protocol = cli
+        .protocol
+        .clone()
+        .or_else(|| env_non_empty("OPEN_SANDBOX_PROTOCOL"))
+        .or_else(|| conn.protocol.clone())
+        .unwrap_or_else(|| "http".into());
+    let request_timeout = cli
+        .request_timeout
+        .or_else(|| int_or_none(env_non_empty("OPEN_SANDBOX_REQUEST_TIMEOUT")))
+        .or(conn.request_timeout)
+        .unwrap_or(30);
+    let use_server_proxy = cli
+        .use_server_proxy
+        .or_else(|| bool_or_none(env_non_empty("OPEN_SANDBOX_USE_SERVER_PROXY")))
+        .or(conn.use_server_proxy)
+        .unwrap_or(false);
+
+    ResolvedConfig {
+        api_key,
+        domain,
+        protocol,
+        request_timeout,
+        use_server_proxy,
+        color: file_cfg.output.color.unwrap_or(true),
+        default_image: file_cfg.defaults.image.clone(),
+        default_timeout: file_cfg.defaults.timeout.clone(),
+    }
+}
+
+/// Unused import guard for callers that deserialize extra sections.
+pub type ExtraSections = HashMap<String, String>;
+
+/// Create a default config file (`init_config_file`).
+pub fn init_config_file(config_path: Option<&Path>, force: bool) -> Result<PathBuf, String> {
+    let path = config_path
+        .map(Path::to_path_buf)
+        .unwrap_or_else(default_config_path);
+    if path.exists() && !force {
+        return Err(format!(
+            "Config file already exists at {}. Use --force to overwrite.",
+            path.display()
+        ));
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&path, DEFAULT_CONFIG_TEMPLATE).map_err(|e| e.to_string())?;
+    Ok(path)
+}
