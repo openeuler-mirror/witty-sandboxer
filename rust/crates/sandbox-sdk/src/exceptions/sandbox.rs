@@ -211,3 +211,56 @@ simple_exception!(
     "invalid argument"
 );
 simple_exception!(
+    PoolEmptyException,
+    SandboxErrorCode::PoolEmpty,
+    "No idle sandbox available and policy is FAIL_FAST"
+);
+simple_exception!(
+    PoolAcquireFailedException,
+    SandboxErrorCode::PoolAcquireFailed,
+    "Acquire failed due to unusable idle sandbox candidate(s)"
+);
+simple_exception!(
+    PoolStateStoreUnavailableException,
+    SandboxErrorCode::PoolStateStoreUnavailable,
+    "pool state store unavailable"
+);
+simple_exception!(
+    PoolNotRunningException,
+    SandboxErrorCode::PoolNotRunning,
+    "Pool is not running"
+);
+simple_exception!(
+    PoolDestroyedException,
+    SandboxErrorCode::PoolDestroyed,
+    "Pool namespace is destroyed"
+);
+simple_exception!(
+    PoolDestroyIncompleteException,
+    SandboxErrorCode::PoolDestroyIncomplete,
+    "Pool destroy did not complete"
+);
+
+/// HTTP-status carrying API failure.
+#[derive(Debug)]
+pub struct SandboxApiException {
+    pub inner: SandboxException,
+    pub status_code: Option<u16>,
+    pub response_body: Option<Vec<u8>>,
+}
+
+impl SandboxApiException {
+    pub fn new(message: impl Into<String>, status_code: Option<u16>) -> Self {
+        Self {
+            inner: SandboxException::new(message)
+                .with_error(SandboxError::new(SandboxErrorCode::UnexpectedResponse, None)),
+            status_code,
+            response_body: None,
+        }
+    }
+
+    pub fn with_body(mut self, body: Vec<u8>) -> Self {
+        self.response_body = Some(body);
+        self
+    }
+}
