@@ -241,3 +241,63 @@ impl Filesystem for FilesystemAdapter {
             serde_json::json!({ "paths": paths, "recursive": true }),
         )
         .await
+        .map(|_| ())
+    }
+
+    async fn move_files(&self, entries: Vec<MoveEntry>) -> Result<()> {
+        for entry in &entries {
+            entry.validate().map_err(SandboxException::from)?;
+        }
+        self.post_json("/files/move", serde_json::json!({ "entries": entries }))
+            .await
+            .map(|_| ())
+    }
+
+    async fn set_permissions(&self, entries: Vec<SetPermissionEntry>) -> Result<()> {
+        for entry in &entries {
+            entry.validate().map_err(SandboxException::from)?;
+        }
+        self.post_json(
+            "/files/permissions",
+            serde_json::json!({ "entries": entries }),
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn replace_contents(&self, entries: Vec<ContentReplaceEntry>) -> Result<()> {
+        self.replace_contents_detailed(entries).await.map(|_| ())
+    }
+
+    async fn replace_contents_detailed(
+        &self,
+        entries: Vec<ContentReplaceEntry>,
+    ) -> Result<Vec<ContentReplaceResult>> {
+        for entry in &entries {
+            entry.validate().map_err(SandboxException::from)?;
+        }
+        let value = self
+            .post_json(
+                "/files/replace",
+                serde_json::json!({ "entries": entries }),
+            )
+            .await?;
+        FilesystemModelConverter::parse_replace_results(
+            value.get("results").unwrap_or(&value),
+        )
+    }
+
+    async fn search(&self, entry: SearchEntry) -> Result<Vec<EntryInfo>> {
+        entry.validate().map_err(SandboxException::from)?;
+        let client = require_client(&self.config)?;
+        let url = self.url(&format!(
+            "/files/search?path={}&pattern={}",
+            super::quote_path_segment(&entry.path),
+            super::quote_path_segment(&entry.pattern)
+        ));
+        let response = send_request(
+            &client,
+            Method::GET,
+            url,
+            &self.config.retry_policy,
+            self.headers(),
