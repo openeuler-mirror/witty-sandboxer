@@ -407,3 +407,61 @@ impl Sandboxes for SandboxesAdapter {
     }
 
     async fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo> {
+        let value = self
+            .request(Method::POST, "/templates", Some(serde_json::json!(request)))
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid template: {error}")))
+    }
+
+    async fn get_template(&self, template_id: &str) -> Result<TemplateInfo> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/templates/{}", quote_path_segment(template_id)),
+                None,
+            )
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid template: {error}")))
+    }
+
+    async fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos> {
+        let mut query: Vec<String> = Vec::new();
+        if let Some(metadata) = &filter.metadata {
+            query.push(format!("metadata={}", encode_metadata_filter(metadata)));
+        }
+        if let Some(page_size) = filter.page_size {
+            query.push(format!("pageSize={page_size}"));
+        }
+        if let Some(page) = filter.page {
+            query.push(format!("page={page}"));
+        }
+        let suffix = if query.is_empty() {
+            "/templates".to_string()
+        } else {
+            format!("/templates?{}", query.join("&"))
+        };
+        let value = self.request(Method::GET, &suffix, None).await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid template list: {error}")))
+    }
+
+    async fn delete_template(&self, template_id: &str) -> Result<()> {
+        self.request(
+            Method::DELETE,
+            &format!("/templates/{}", quote_path_segment(template_id)),
+            None,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    fn invalidate_endpoint_cache(&self, sandbox_id: &str) {
+        if let Some(cache) = &self.cache {
+            if let Ok(mut guard) = cache.try_lock() {
+                guard.invalidate(sandbox_id);
+            }
+        }
+    }
+}
