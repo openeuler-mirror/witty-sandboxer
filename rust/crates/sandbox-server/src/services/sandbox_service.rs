@@ -43,3 +43,47 @@ pub trait SandboxService: Send + Sync {
     fn resume_sandbox(&self, sandbox_id: &str) -> Result<(), ApiError>;
 
     fn renew_expiration(
+        &self,
+        sandbox_id: &str,
+        request: RenewSandboxExpirationRequest,
+    ) -> Result<RenewSandboxExpirationResponse, ApiError>;
+
+    fn patch_sandbox_metadata(
+        &self,
+        sandbox_id: &str,
+        patch: PatchSandboxMetadataRequest,
+    ) -> Result<Sandbox, ApiError>;
+
+    // Diagnostics (DevOps)
+    fn get_sandbox_log_diagnostics(
+        &self,
+        sandbox_id: &str,
+        scope: &str,
+    ) -> Result<DiagnosticResult, ApiError>;
+
+    fn get_sandbox_event_diagnostics(
+        &self,
+        sandbox_id: &str,
+        scope: &str,
+    ) -> Result<DiagnosticResult, ApiError>;
+
+    fn get_sandbox_logs(
+        &self,
+        sandbox_id: &str,
+        tail: usize,
+        since: Option<&str>,
+        container: Option<&str>,
+    ) -> Result<String, ApiError>;
+
+    fn get_sandbox_inspect(&self, sandbox_id: &str) -> Result<String, ApiError>;
+
+    fn get_sandbox_events(&self, sandbox_id: &str, limit: usize) -> Result<String, ApiError>;
+
+    fn get_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        resolve_internal: bool,
+        expires: Option<i64>,
+        use_proxy_host: bool,
+    ) -> Result<Endpoint, ApiError>;
