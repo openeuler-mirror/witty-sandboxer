@@ -106,3 +106,56 @@ pub struct CliOverrides {
 
 /// Flat, resolved configuration shared by every command.
 #[derive(Debug, Clone)]
+pub struct ResolvedConfig {
+    pub api_key: Option<String>,
+    pub domain: Option<String>,
+    pub protocol: String,
+    pub request_timeout: i64,
+    pub use_server_proxy: bool,
+    pub color: bool,
+    pub default_image: Option<String>,
+    pub default_timeout: Option<String>,
+}
+
+impl Default for ResolvedConfig {
+    fn default() -> Self {
+        Self {
+            api_key: None,
+            domain: None,
+            protocol: "http".into(),
+            request_timeout: 30,
+            use_server_proxy: false,
+            color: true,
+            default_image: None,
+            default_timeout: None,
+        }
+    }
+}
+
+fn env_non_empty(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+fn int_or_none(value: Option<String>) -> Option<i64> {
+    value.and_then(|v| v.trim().parse::<i64>().ok())
+}
+
+fn bool_or_none(value: Option<String>) -> Option<bool> {
+    match value?.trim().to_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Some(true),
+        "0" | "false" | "no" | "off" => Some(false),
+        _ => None,
+    }
+}
+
+/// Merge config sources into a flat [`ResolvedConfig`] (`resolve_config`).
+pub fn resolve_config(cli: &CliOverrides) -> ResolvedConfig {
+    let file_cfg = load_config_file(cli.config_path.as_deref());
+    let conn = &file_cfg.connection;
+
+    let api_key = cli
+        .api_key
+        .clone()
+        .or_else(|| env_non_empty("OPEN_SANDBOX_API_KEY"))
+        .or_else(|| conn.api_key.clone());
+    let domain = cli
