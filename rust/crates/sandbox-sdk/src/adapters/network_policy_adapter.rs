@@ -80,3 +80,44 @@ impl CredentialVault for NetworkPolicyAdapter {
 
     async fn get(&self) -> Result<CredentialVaultState> {
         decode(self.request(Method::GET, "credential-vault", None).await?)
+    }
+
+    async fn patch(
+        &self,
+        expected_revision: Option<i64>,
+        credentials: Option<CredentialMutationSet>,
+        bindings: Option<CredentialBindingMutationSet>,
+    ) -> Result<CredentialVaultState> {
+        let body = serde_json::json!({
+            "expectedRevision": expected_revision,
+            "credentials": credentials,
+            "bindings": bindings,
+        });
+        decode(self.request(Method::PATCH, "credential-vault", Some(body)).await?)
+    }
+
+    async fn delete(&self) -> Result<()> {
+        self.request(Method::DELETE, "credential-vault", None).await?;
+        Ok(())
+    }
+
+    async fn list_credentials(&self) -> Result<CredentialListResponse> {
+        decode(
+            self.request(Method::GET, "credential-vault/credentials", None)
+                .await?,
+        )
+    }
+
+    async fn get_credential(&self, name: &str) -> Result<CredentialMetadata> {
+        decode(
+            self.request(
+                Method::GET,
+                &format!("credential-vault/credentials/{}", quote_path_segment(name)),
+                None,
+            )
+            .await?,
+        )
+    }
+
+    async fn list_bindings(&self) -> Result<CredentialBindingListResponse> {
+        decode(
