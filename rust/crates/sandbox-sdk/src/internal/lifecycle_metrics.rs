@@ -94,3 +94,51 @@ pub async fn post_async(config: &dyn MetricsConnection, payload: serde_json::Val
         .build()
     {
         Ok(client) => client,
+        Err(error) => {
+            tracing::debug!("failed to build metrics client: {error}");
+            return;
+        }
+    };
+    let mut request = client.post(url).json(&payload);
+    for (key, value) in headers(config) {
+        request = request.header(key, value);
+    }
+    if let Err(error) = request.send().await {
+        tracing::debug!("sandbox create metric failed: {error}");
+    }
+}
+
+/// Fire-and-forget report used by the sandbox facade.
+pub fn report_sandbox_create_metric(
+    config: &dyn MetricsConnection,
+    sandbox_id: &str,
+    image: Option<&str>,
+    origin: Option<&str>,
+    elapsed: Option<Duration>,
+) {
+    let payload = build_payload(sandbox_id, image, origin, elapsed);
+    let disabled = metrics_disabled(config);
+    if disabled {
+        return;
+    }
+    // The reporter must not block sandbox creation.
+    let base_url = config.get_base_url();
+    let api_key = config.get_api_key();
+    let timeout = timeout_seconds(config);
+    std::thread::spawn(move || {
+        let client = match reqwest::blocking::Client::builder()
+            .timeout(Duration::from_secs_f64(timeout))
+            .build()
+        {
+            Ok(client) => client,
+            Err(_) => return,
+        };
+        let mut request = client
+            .post(format!("{base_url}/metrics/sandbox-create"))
+            .json(&payload);
+        if !api_key.is_empty() {
+            request = request.header("Authorization", format!("Bearer {api_key}"));
+        }
+        let _ = request.send();
+    });
+}
