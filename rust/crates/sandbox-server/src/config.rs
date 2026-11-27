@@ -107,3 +107,57 @@ impl Default for ServerConfig {
 
 /// `[runtime]` section.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RuntimeConfig {
+    #[serde(rename = "type", default = "default_runtime_type")]
+    pub runtime_type: String,
+}
+
+impl Default for RuntimeConfig {
+    fn default() -> Self {
+        Self {
+            runtime_type: default_runtime_type(),
+        }
+    }
+}
+
+/// `[docker]` section.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DockerConfig {
+    #[serde(default)]
+    pub network_mode: Option<String>,
+    #[serde(default)]
+    pub publish_host: Option<String>,
+    #[serde(default)]
+    pub execd_port_start: Option<u16>,
+    #[serde(default)]
+    pub execd_port_end: Option<u16>,
+    #[serde(default)]
+    pub image: Option<String>,
+    #[serde(default)]
+    pub host_path_allowlist: Vec<String>,
+}
+
+/// `[kubernetes]` section.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct KubernetesRuntimeConfig {
+    #[serde(default)]
+    pub namespace: Option<String>,
+    #[serde(default)]
+    pub kubeconfig: Option<String>,
+    #[serde(default)]
+    pub in_cluster: Option<bool>,
+    #[serde(default)]
+    pub workload_provider: Option<String>,
+    #[serde(default)]
+    pub ingress_mode: Option<String>,
+}
+
+/// `[tenants]` section.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct TenantsConfig {
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub endpoint: Option<String>,
+    #[serde(default)]
+    pub max_stale_seconds: Option<u64>,
