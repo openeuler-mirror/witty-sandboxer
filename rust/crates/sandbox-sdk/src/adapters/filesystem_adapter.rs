@@ -181,3 +181,63 @@ impl Filesystem for FilesystemAdapter {
                 serde_json::json!({
                     "path": entry.path,
                     "content": content,
+                    "encoding": entry.encoding,
+                    "mode": entry.mode,
+                    "owner": entry.owner,
+                    "group": entry.group,
+                })
+            })
+            .collect();
+        self.post_json("/files/upload", serde_json::json!({ "entries": payload }))
+            .await
+            .map(|_| ())
+    }
+
+    async fn write_file(
+        &self,
+        path: &str,
+        data: WriteFileData,
+        mode: u32,
+        owner: Option<&str>,
+        group: Option<&str>,
+    ) -> Result<()> {
+        let entry = match data {
+            WriteFileData::Text { content, encoding } => WriteEntry {
+                path: path.to_string(),
+                data: Some(WriteData::Text(content)),
+                mode,
+                owner: owner.map(str::to_string),
+                group: group.map(str::to_string),
+                encoding,
+            },
+            WriteFileData::Bytes(bytes) => WriteEntry {
+                path: path.to_string(),
+                data: Some(WriteData::Bytes(bytes.to_vec())),
+                mode,
+                owner: owner.map(str::to_string),
+                group: group.map(str::to_string),
+                encoding: "utf-8".to_string(),
+            },
+        };
+        self.write_files(vec![entry]).await
+    }
+
+    async fn create_directories(&self, entries: Vec<WriteEntry>) -> Result<()> {
+        let paths: Vec<&str> = entries.iter().map(|entry| entry.path.as_str()).collect();
+        self.post_json("/files/mkdir", serde_json::json!({ "paths": paths }))
+            .await
+            .map(|_| ())
+    }
+
+    async fn delete_files(&self, paths: Vec<String>) -> Result<()> {
+        self.post_json("/files/delete", serde_json::json!({ "paths": paths }))
+            .await
+            .map(|_| ())
+    }
+
+    async fn delete_directories(&self, paths: Vec<String>) -> Result<()> {
+        self.post_json(
+            "/files/delete",
+            serde_json::json!({ "paths": paths, "recursive": true }),
+        )
+        .await
