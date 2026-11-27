@@ -27,3 +27,32 @@ pub async fn run_async_reconcile_tick<S: AsyncPoolStateStore>(
             owner_id,
             config.primary_lock_ttl.max(Duration::from_secs(1)),
         )
+        .await;
+    if !is_primary {
+        state.record_success();
+        return;
+    }
+    shrink_excess_idle(store, config, on_discard_sandbox).await;
+    state.record_success();
+}
+
+async fn shrink_excess_idle<S: AsyncPoolStateStore>(
+    store: &S,
+    config: &PoolConfig,
+    on_discard_sandbox: &(dyn Fn(&str) + Send + Sync),
+) {
+    let pool_name = &config.spec.pool_name;
+    let max_idle = store
+        .get_max_idle(pool_name)
+        .await
+        .map(|value| value.max(0) as usize)
+        .unwrap_or(config.spec.max_idle);
+    let mut entries = store.snapshot_idle_entries(pool_name).await;
+    while entries.len() > max_idle {
+        let entry = entries.remove(0);
+        store.remove_idle(pool_name, &entry.sandbox_id).await;
+        on_discard_sandbox(&entry.sandbox_id);
+    }
+}
+
+/// Start a background reconcile loop (caller owns the task handle).
