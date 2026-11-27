@@ -90,3 +90,49 @@ impl SandboxService for UnimplementedSandboxService {
         Err(unsupported("get_sandbox_event_diagnostics"))
     }
     fn get_sandbox_logs(
+        &self,
+        _id: &str,
+        _tail: usize,
+        _since: Option<&str>,
+        _container: Option<&str>,
+    ) -> Result<String, ApiError> {
+        Err(unsupported("get_sandbox_logs"))
+    }
+    fn get_sandbox_inspect(&self, _id: &str) -> Result<String, ApiError> {
+        Err(unsupported("get_sandbox_inspect"))
+    }
+    fn get_sandbox_events(&self, _id: &str, _limit: usize) -> Result<String, ApiError> {
+        Err(unsupported("get_sandbox_events"))
+    }
+    fn get_endpoint(
+        &self,
+        _id: &str,
+        _port: u16,
+        _internal: bool,
+        _expires: Option<i64>,
+        _proxy_host: bool,
+    ) -> Result<Endpoint, ApiError> {
+        Err(unsupported("get_endpoint"))
+    }
+}
+
+/// Build the runtime-specific service from config (`create_sandbox_service`).
+pub fn create_sandbox_service() -> Arc<dyn SandboxService> {
+    let runtime = crate::config::get_config().runtime.runtime_type.clone();
+    // TODO(rust-rewrite): dispatch to Docker/K8s/fast-sandbox providers based on
+    // `runtime`; those providers live in `services::docker` / `services::k8s`
+    // and `services::fast_sandbox` and are not wired yet.
+    Arc::new(UnimplementedSandboxService::new(runtime))
+}
+
+static SANDBOX_SERVICE: OnceLock<Arc<dyn SandboxService>> = OnceLock::new();
+
+/// Process-wide sandbox service singleton (mirrors `api.lifecycle.sandbox_service`).
+pub fn sandbox_service() -> &'static Arc<dyn SandboxService> {
+    SANDBOX_SERVICE.get_or_init(create_sandbox_service)
+}
+
+/// Override the singleton (used by tests / alternate entry points).
+pub fn set_sandbox_service(service: Arc<dyn SandboxService>) -> Result<(), Arc<dyn SandboxService>> {
+    SANDBOX_SERVICE.set(service)
+}
