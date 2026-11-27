@@ -46,3 +46,51 @@ pub fn build_payload(
 
 pub fn headers(config: &dyn MetricsConnection) -> HashMap<String, String> {
     let mut headers = HashMap::new();
+    headers.insert("Content-Type".to_string(), "application/json".to_string());
+    let api_key = config.get_api_key();
+    if !api_key.is_empty() {
+        headers.insert("Authorization".to_string(), format!("Bearer {api_key}"));
+    }
+    headers
+}
+
+pub fn timeout_seconds(config: &dyn MetricsConnection) -> f64 {
+    config.request_timeout().as_secs_f64().max(1.0)
+}
+
+/// Best-effort synchronous metric post; failures are logged and swallowed.
+pub fn post_sync(config: &dyn MetricsConnection, payload: serde_json::Value) {
+    if metrics_disabled(config) {
+        return;
+    }
+    let url = format!("{}/metrics/sandbox-create", config.get_base_url());
+    let client = match reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs_f64(timeout_seconds(config)))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            tracing::debug!("failed to build metrics client: {error}");
+            return;
+        }
+    };
+    let mut request = client.post(url).json(&payload);
+    for (key, value) in headers(config) {
+        request = request.header(key, value);
+    }
+    if let Err(error) = request.send() {
+        tracing::debug!("sandbox create metric failed: {error}");
+    }
+}
+
+/// Best-effort async metric post; failures are logged and swallowed.
+pub async fn post_async(config: &dyn MetricsConnection, payload: serde_json::Value) {
+    if metrics_disabled(config) {
+        return;
+    }
+    let url = format!("{}/metrics/sandbox-create", config.get_base_url());
+    let client = match reqwest::Client::builder()
+        .timeout(Duration::from_secs_f64(timeout_seconds(config)))
+        .build()
+    {
+        Ok(client) => client,
