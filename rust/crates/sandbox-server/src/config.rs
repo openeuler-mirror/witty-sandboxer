@@ -161,3 +161,57 @@ pub struct TenantsConfig {
     pub endpoint: Option<String>,
     #[serde(default)]
     pub max_stale_seconds: Option<u64>,
+    #[serde(default)]
+    pub timeout_seconds: Option<u64>,
+    #[serde(default)]
+    pub auth_header: Option<String>,
+    #[serde(default)]
+    pub auth_token: Option<String>,
+    #[serde(default)]
+    pub config_file: Option<String>,
+}
+
+impl TenantsConfig {
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.provider.as_deref() == Some("http") {
+            let endpoint = self.endpoint.as_deref().unwrap_or("");
+            if endpoint.trim().is_empty() {
+                return Err(ConfigError::Invalid(
+                    "tenants.endpoint is required when provider=\\"http\\"".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `[store]` section.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct StoreConfig {
+    #[serde(default)]
+    pub backend: Option<String>,
+    #[serde(default)]
+    pub postgresql_dsn: Option<String>,
+    #[serde(default)]
+    pub pool_size: Option<u32>,
+}
+
+impl StoreConfig {
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        if self.backend.as_deref() == Some("postgresql")
+            && self.postgresql_dsn.as_deref().unwrap_or("").trim().is_empty()
+        {
+            return Err(ConfigError::Invalid(
+                "store.postgresql_dsn is required when backend=postgresql".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+/// `[secure_access]` section (keyed HMAC signing).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SecureAccessConfig {
+    #[serde(default)]
+    pub active_key: Option<String>,
+    #[serde(default)]
