@@ -313,3 +313,66 @@ impl CreateSandboxRequest {
         let has_image = self
             .image
             .as_ref()
+            .map(|i| !i.uri.trim().is_empty())
+            .unwrap_or(false);
+        let has_snapshot = !self.snapshot_id.as_deref().unwrap_or("").trim().is_empty();
+        if has_image == has_snapshot {
+            return Err("Exactly one of image or snapshotId must be provided.".into());
+        }
+        if has_image
+            && self
+                .entrypoint
+                .as_ref()
+                .map(|e| e.is_empty())
+                .unwrap_or(true)
+        {
+            return Err("Entrypoint is required when image is provided.".into());
+        }
+        if self.resource_limits.is_none() {
+            return Err("resourceLimits is required when poolRef is not provided.".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSandboxResponse {
+    pub id: String,
+    pub status: SandboxStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<PlatformSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllocationSummary {
+    pub mode: String,
+    pub pool_ref: String,
+    pub state: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Sandbox {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<PlatformSpec>,
+    pub status: SandboxStatus,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<BTreeMap<String, String>>,
