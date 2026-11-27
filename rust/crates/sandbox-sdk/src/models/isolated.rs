@@ -117,3 +117,42 @@ pub struct IsolatedSessionSummary {
     pub idle_remaining_seconds: Option<i64>,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedRunOpts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envs: Option<std::collections::HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedBackgroundRun {
+    pub session_id: String,
+    #[serde(default)]
+    pub run_id: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedRunStatus {
+    pub run_id: String,
+    #[serde(default)]
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedRunLogs {
+    #[serde(default)]
+    pub content: String,
+    #[serde(default)]
+    pub cursor: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedCapabilities {
+    #[serde(default)]
+    pub profiles: Vec<String>,
+    #[serde(default)]
+    pub supports_user_namespace: bool,
+}
