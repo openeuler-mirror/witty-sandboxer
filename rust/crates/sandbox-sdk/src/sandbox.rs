@@ -436,3 +436,65 @@ impl Sandbox {
                             extensions,
                         )
                         .await
+                }
+            },
+        )
+        .await
+    }
+
+    async fn launch<F, Fut>(
+        config: ConnectionConfig,
+        _startup_source: Option<String>,
+        options: SandboxCreateOptions,
+        origin: String,
+        create_call: F,
+    ) -> Result<Sandbox>
+    where
+        F: FnOnce(Arc<dyn Sandboxes>) -> Fut,
+        Fut: std::future::Future<Output = Result<SandboxCreateResponse>>,
+    {
+        let factory = AdapterFactory::new(config.clone());
+        let sandboxes = factory.create_sandbox_service();
+        let response = create_call(sandboxes.clone()).await?;
+        let sandbox = Sandbox::new(response.id.clone(), config, origin, factory, sandboxes);
+        report_sandbox_create_metric(
+            &ConnectMetrics::from(&sandbox.config),
+            &sandbox.sandbox_id,
+            None,
+            Some(sandbox.origin.as_str()),
+            None,
+        );
+
+        // Endpoint publication is always awaited; health checks are optional.
+        let mut budget = ReadinessBudget::new(
+            options.ready_timeout,
+            options.health_check_polling_interval,
+        )?;
+        let sandbox_id = sandbox.sandbox_id.clone();
+        let service = sandbox.sandboxes.clone();
+        budget
+            .endpoint(|| {
+                let service = service.clone();
+                let sandbox_id = sandbox_id.clone();
+                let proxy = sandbox.config.use_server_proxy;
+                async move {
+                    service
+                        .get_sandbox_endpoint(&sandbox_id, DEFAULT_EXECD_PORT, proxy)
+                        .await
+                }
+            })
+            .await?;
+        if !options.skip_health_check {
+            sandbox.check_ready_with(budget).await?;
+        }
+        Ok(sandbox)
+    }
+
+    /// Attach to an existing sandbox by id.
+    pub async fn connect(
+        sandbox_id: &str,
+        connection_config: Option<ConnectionConfig>,
+        ready_timeout: Duration,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Sandbox> {
