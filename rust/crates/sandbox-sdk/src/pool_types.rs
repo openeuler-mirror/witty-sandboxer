@@ -100,3 +100,54 @@ pub struct PoolDestroyResult {
     pub incomplete: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdleEntry {
+    pub sandbox_id: String,
+    pub inserted_at: DateTime<Utc>,
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct StoreCounters {
+    pub idle_count: i64,
+    pub max_idle: Option<i64>,
+    pub destroy_state: Option<PoolDestroyState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakeIdleResult {
+    pub sandbox_id: Option<String>,
+    pub idle_remaining: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PooledSandboxCreateReason {
+    Warmup,
+    DirectCreate,
+    AcquireFallthrough,
+}
+
+#[derive(Debug, Clone)]
+pub struct PooledSandboxCreateContext {
+    pub pool_name: String,
+    pub reason: PooledSandboxCreateReason,
+    pub generation: u64,
+    pub leader_epoch: u64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct PoolSnapshot {
+    pub idle: Vec<IdleEntry>,
+    pub counters: StoreCounters,
+    pub state: Option<PoolState>,
+}
+
+/// Creation parameters shared by both pool flavours.
+#[derive(Debug, Clone)]
+pub struct PoolCreationSpec {
+    pub pool_name: String,
+    pub image: String,
+    pub max_idle: usize,
+    pub idle_ttl: Duration,
+    pub acquire_timeout: Duration,
+}
