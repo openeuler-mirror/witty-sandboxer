@@ -166,3 +166,58 @@ impl ReadinessBudget {
                     // cloneable; keep a message-level copy for timeout reports.
                     self.last_error = Some(SandboxException::new(error.to_string()));
                 }
+                self.remaining()?;
+                Err(error)
+            }
+        }
+    }
+
+    pub fn endpoint_sync<F, T>(&mut self, mut action: F) -> Result<T>
+    where
+        F: FnMut() -> Result<T>,
+    {
+        loop {
+            match self.run_sync(&mut action) {
+                Ok(value) => return Ok(value),
+                Err(error) => {
+                    if !Self::retryable(&error) {
+                        return Err(error);
+                    }
+                    self.last_error = Some(error);
+                }
+            }
+            std::thread::sleep(self.interval.min(self.remaining()?));
+        }
+    }
+
+    pub fn health_sync<F>(&mut self, mut action: F, context: &str, auth_fail_fast: bool) -> Result<()>
+    where
+        F: FnMut() -> Result<bool>,
+    {
+        self.context = Some(context.to_string());
+        self.last_error = None;
+        loop {
+            self.attempts += 1;
+            match self.run_sync(&mut action) {
+                Ok(true) => return Ok(()),
+                Ok(false) => self.last_error = None,
+                Err(error) => {
+                    if auth_fail_fast && is_readiness_auth_error(&error) {
+                        return Err(error);
+                    }
+                    self.remaining()?;
+                    self.last_error = Some(error);
+                }
+            }
+            std::thread::sleep(self.interval.min(self.remaining()?));
+        }
+    }
+}
+
+/// Raised for invalid polling configuration (matches Python `InvalidArgumentException`).
+pub fn invalid_interval(interval: Duration) -> SandboxException {
+    InvalidArgumentException::new(format!(
+        "Ready polling interval must not be negative, got: {interval:?}"
+    ))
+    .into()
+}
