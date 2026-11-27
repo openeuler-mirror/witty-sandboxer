@@ -48,3 +48,53 @@ pub static SENSITIVE_HEADERS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
         "cookie",
         "x-api-key",
         "open-sandbox-api-key",
+    ]
+    .into_iter()
+    .collect()
+});
+
+pub static FORWARDED_HEADERS: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+    ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip"]
+        .into_iter()
+        .collect()
+});
+
+/// Filter incoming proxy headers: drop hop-by-hop and proxy-control headers.
+pub fn filter_proxy_headers(headers: &HeaderMap) -> HeaderMap {
+    let mut out = HeaderMap::new();
+    for (name, value) in headers.iter() {
+        let key = name.as_str().to_ascii_lowercase();
+        if HOP_BY_HOP_HEADERS.contains(key.as_str())
+            || PROXY_CONTROL_HEADERS.contains(key.as_str())
+        {
+            continue;
+        }
+        out.insert(name.clone(), value.clone());
+    }
+    out
+}
+
+fn build_proxy_target_url(base: &str, path: &str) -> String {
+    let base = base.trim_end_matches('/');
+    if path.is_empty() {
+        base.to_string()
+    } else {
+        format!("{base}/{}", path.trim_start_matches('/'))
+    }
+}
+
+/// Proxy one HTTP request to the sandbox endpoint on `port`.
+pub async fn proxy_sandbox_endpoint_request(
+    Path((sandbox_id, port, rest)): Path<(String, u16, String)>,
+    request: Request<Body>,
+) -> Result<Response, ApiError> {
+    let (parts, body) = request.into_parts();
+    if parts.method == Method::CONNECT {
+        return Err(ApiError::internal("CONNECT is not supported through the proxy"));
+    }
+    if is_websocket_upgrade(&parts.headers) {
+        return Err(ApiError::not_implemented(
+            "WebSocket proxying is not implemented yet",
+        ));
+    }
+
