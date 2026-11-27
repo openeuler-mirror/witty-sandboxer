@@ -91,3 +91,49 @@ fn default_idempotent_statuses() -> HashSet<u16> {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct RetryPolicy {
     #[serde(default = "default_max_retries")]
+    pub max_retries: u32,
+    #[serde(default = "default_initial_backoff", with = "duration_secs")]
+    pub initial_backoff: Duration,
+    #[serde(default = "default_max_backoff", with = "duration_secs")]
+    pub max_backoff: Duration,
+    #[serde(default = "default_multiplier")]
+    pub backoff_multiplier: f64,
+    #[serde(default = "default_jitter")]
+    pub jitter: JitterMode,
+    #[serde(default = "default_idempotent_statuses")]
+    pub retryable_status_codes_idempotent: HashSet<u16>,
+    #[serde(default)]
+    pub retryable_status_codes_non_idempotent: HashSet<u16>,
+    #[serde(default, with = "opt_duration_secs")]
+    pub per_attempt_timeout: Option<Duration>,
+    #[serde(default, with = "opt_duration_secs")]
+    pub overall_deadline: Option<Duration>,
+    #[serde(skip)]
+    pub on_retry: Option<RetryHook>,
+}
+
+fn default_jitter() -> JitterMode {
+    JitterMode::Decorrelated
+}
+
+mod duration_secs {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(d: &Duration, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_f64(d.as_secs_f64())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Duration, D::Error> {
+        let secs = f64::deserialize(d)?;
+        Ok(Duration::from_secs_f64(secs.max(0.0)))
+    }
+}
+
+mod opt_duration_secs {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(d: &Option<Duration>, s: S) -> Result<S::Ok, S::Error> {
