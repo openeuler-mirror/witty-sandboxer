@@ -39,3 +39,44 @@ pub struct CommandClassifier {
 
 impl CommandClassifier {
     pub fn new() -> Self {
+        Self {
+            tables: &RULE_TABLES,
+        }
+    }
+
+    // --- 四层检测 ---
+
+    /// 检查是否为毁灭性命令（含 sudo 递归）。
+    fn is_destructive(&self, parts: &[String], full_cmd: &str) -> (bool, String) {
+        if !parts.is_empty() && path_name(&parts[0]) == "sudo" && parts.len() > 1 {
+            let inner = strip_sudo_options(parts);
+            if !inner.is_empty() {
+                let inner_full = inner.join(" ");
+                let (ok, reason) = self.is_destructive(inner, &inner_full);
+                if ok {
+                    return (true, format!("sudo 提权 + {reason}"));
+                }
+            }
+        }
+        check_with_shell_wrapper(&self.tables.destructive_rules, parts, full_cmd, self.tables)
+    }
+
+    /// 检查是否为危险命令。
+    ///
+    /// sudo 递归：所有 sudo 子命令视为 dangerous（destructive 层已优先检查）。
+    fn is_dangerous(&self, parts: &[String], full_cmd: &str) -> (bool, String) {
+        if !parts.is_empty() && path_name(&parts[0]) == "sudo" && parts.len() > 1 {
+            return (true, format!("sudo 提权执行: {}", parts[1..].join(" ")));
+        }
+        check_with_shell_wrapper(&self.tables.dangerous_rules, parts, full_cmd, self.tables)
+    }
+
+    /// 合并子命令：destructive / dangerous 取最严；safe 要求全部安全。
+    fn classify_chain(&self, command: &str, segments: &[String]) -> Classification {
+        let mut results: Vec<Classification> = Vec::new();
+        for seg in segments {
+            if seg.is_empty() {
+                results.push(pack("default", "空的命令片段", command, None));
+                continue;
+            }
+            if seg == command {
