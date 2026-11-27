@@ -312,3 +312,65 @@ impl Sandbox {
 
     pub async fn check_ready(&self, timeout: Duration, polling_interval: Duration) -> Result<()> {
         let budget = ReadinessBudget::new(timeout, polling_interval)?;
+        self.check_ready_with(budget).await
+    }
+
+    async fn check_ready_with(&self, mut budget: ReadinessBudget) -> Result<()> {
+        let context = format!(
+            "ConnectionConfig(domain={}, use_server_proxy={})",
+            self.config.get_domain(),
+            self.config.use_server_proxy
+        );
+        budget
+            .health(|| self.probe_health(), &context, true)
+            .await
+    }
+
+    // ------------------------------------------------------------------
+    // Constructors
+    // ------------------------------------------------------------------
+
+    pub async fn create(mut options: SandboxCreateOptions) -> Result<Sandbox> {
+        if options.image.is_none() == options.snapshot_id.is_none() {
+            return Err(InvalidArgumentException::new(
+                "Exactly one of image or snapshot_id must be specified",
+            )
+            .into());
+        }
+        if !options.skip_health_check {
+            validate_polling_interval(options.health_check_polling_interval)?;
+        }
+        let mut config = options
+            .connection_config
+            .take()
+            .unwrap_or_default()
+            .with_transport_if_missing()?;
+
+        let entrypoint = options
+            .entrypoint
+            .take()
+            .unwrap_or_else(|| DEFAULT_ENTRYPOINT.iter().map(|item| item.to_string()).collect());
+        let resource = options
+            .resource
+            .take()
+            .unwrap_or_else(|| HashMap::from([("cpu".into(), "1".into()), ("memory".into(), "2Gi".into())]));
+
+        let params = CreateSandboxParams {
+            spec: options.image.clone(),
+            entrypoint: Some(entrypoint),
+            env: options.env.unwrap_or_default(),
+            metadata: options.metadata.unwrap_or_default(),
+            timeout: options.timeout,
+            resource,
+            network_policy: options.network_policy.clone(),
+            extensions: options.extensions.unwrap_or_default(),
+            volumes: options.volumes.clone(),
+            platform: options.platform,
+            secure_access: options.secure_access,
+            snapshot_id: options.snapshot_id.clone(),
+            credential_proxy: options.credential_proxy.clone(),
+            resource_requests: options.resource_requests.clone(),
+            lifecycle: options.lifecycle.clone(),
+        };
+        let startup_source = options
+            .image
