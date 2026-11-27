@@ -121,3 +121,43 @@ impl CommandClassifier {
         }
         self.classify_chain(command, &segments)
     }
+
+    /// 单条命令分类（不再按链式分隔符拆开）。
+    fn classify_simple(&self, command: &str) -> Classification {
+        let parts = parse_command(command);
+
+        let (ok, reason) = self.is_destructive(&parts, command);
+        if ok {
+            return pack("destructive", reason, command, None);
+        }
+
+        let (ok, reason) = self.is_dangerous(&parts, command);
+        if ok {
+            return pack("dangerous", reason, command, None);
+        }
+
+        let (ok, reason) = safe::is_safe(&parts, command, self.tables);
+        if ok {
+            return pack("safe", reason, command, None);
+        }
+
+        // default: 唯一允许自动补权限的类别。
+        let additional = permissions::get_additional_permissions(&parts, self.tables);
+        pack(
+            "default",
+            "未匹配已知分类，使用默认沙箱策略",
+            command,
+            additional,
+        )
+    }
+}
+
+/// 统一规则匹配引擎（对应 Python `RuleEngine`）。
+pub struct RuleEngine;
+
+impl RuleEngine {
+    /// 检查命令是否匹配规则，返回 (matched, reason)。
+    pub fn match_rule(rule: &Rule, parts: &[String], full_cmd: &str) -> (bool, String) {
+        engine::match_rule(rule, parts, full_cmd)
+    }
+}
