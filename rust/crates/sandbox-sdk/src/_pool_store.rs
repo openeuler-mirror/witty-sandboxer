@@ -142,3 +142,51 @@ impl PoolStateStore for InMemoryPoolStateStore {
             }
         })
     }
+
+    fn snapshot_idle_entries(&self, pool_name: &str) -> Vec<IdleEntry> {
+        let now = Utc::now();
+        self.with_pool(pool_name, |state| {
+            Self::reap_locked(state, now);
+            state.idle.clone()
+        })
+    }
+
+    fn get_max_idle(&self, pool_name: &str) -> Option<i64> {
+        self.with_pool(pool_name, |state| state.max_idle)
+    }
+
+    fn set_max_idle(&self, pool_name: &str, max_idle: i64) {
+        self.with_pool(pool_name, |state| state.max_idle = Some(max_idle));
+    }
+
+    fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration) {
+        self.with_pool(pool_name, |state| state.idle_ttl = Some(idle_ttl));
+    }
+
+    fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState {
+        self.with_pool(pool_name, |state| state.destroy_state)
+    }
+
+    fn begin_destroy(&self, pool_name: &str, owner_id: &str) {
+        self.with_pool(pool_name, |state| {
+            state.destroy_state = PoolDestroyState::Destroying;
+            state.destroy_owner = Some(owner_id.to_string());
+        });
+    }
+
+    fn clear_pool_state(&self, pool_name: &str) {
+        self.with_pool(pool_name, |state| {
+            state.idle.clear();
+            state.primary_owner = None;
+            state.primary_expires_at = None;
+        });
+    }
+
+    fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState) {
+        self.with_pool(pool_name, |pool| {
+            if pool.destroy_owner.as_deref() == Some(owner_id) {
+                pool.destroy_state = state;
+            }
+        });
+    }
+}
