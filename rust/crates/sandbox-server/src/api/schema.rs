@@ -502,3 +502,66 @@ pub struct PaginationInfo {
 }
 
 impl PaginationInfo {
+    pub fn new(page: u32, page_size: u32, total_items: u64) -> Self {
+        let total_pages = if page_size == 0 {
+            0
+        } else {
+            (total_items + page_size as u64 - 1) / page_size as u64
+        };
+        Self {
+            page,
+            page_size,
+            total_items,
+            total_pages,
+            has_next_page: (page as u64) < total_pages,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ListSandboxesResponse {
+    pub items: Vec<Sandbox>,
+    pub pagination: PaginationInfo,
+}
+
+// ============================================================================
+// Renew expiration / Endpoint / Error
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenewSandboxExpirationRequest {
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenewSandboxExpirationResponse {
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Endpoint {
+    pub endpoint: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headers: Option<BTreeMap<String, String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ErrorResponse {
+    pub code: String,
+    pub message: String,
+}
+
+// ============================================================================
+// Pools
+// ============================================================================
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PoolCapacitySpec {
+    pub buffer_max: i64,
+    pub buffer_min: i64,
+    pub pool_max: i64,
+    pub pool_min: i64,
+}
