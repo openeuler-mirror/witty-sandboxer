@@ -242,3 +242,63 @@ pub fn permission_rules() -> Vec<Rule> {
     vec![
         // 网络 + 额外写路径（更具体的规则放前面，优先匹配）
         Rule {
+            command: Some("npm".to_string()),
+            subcommands: Some(vec!["install".to_string()]),
+            args_contain: Some(
+                ["-g", "--global"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: Some(
+                    ["/usr/local/lib/node_modules", "/usr/local/bin"]
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect(),
+                ),
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("pip".to_string()),
+            subcommands: Some(vec!["install".to_string()]),
+            args_contain: Some(vec!["--system".to_string()]),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: Some(
+                    ["/usr/lib/python3", "/usr/local/lib/python3"]
+                        .iter()
+                        .map(|s| s.to_string())
+                        .collect(),
+                ),
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("docker".to_string()),
+            subcommands: Some(
+                ["build", "run", "compose"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: Some(vec!["/var/lib/docker".to_string()]),
+            }),
+            ..Default::default()
+        },
+        // 网络权限（通用规则）
+        Rule {
+            command: Some("cargo".to_string()),
+            subcommands: Some(
+                ["build", "run", "test", "fetch", "update", "install", "add"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("npm".to_string()),
+            subcommands: Some(
