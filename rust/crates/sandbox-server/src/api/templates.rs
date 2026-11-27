@@ -36,3 +36,41 @@ pub trait TemplateServiceApi: Send + Sync {
 pub struct UnimplementedTemplateService;
 
 fn not_supported() -> ApiError {
+    ApiError::new(
+        StatusCode::NOT_IMPLEMENTED,
+        SandboxErrorCodes::FSB_UNSUPPORTED,
+        "Template management requires the kubernetes runtime.",
+    )
+}
+
+impl TemplateServiceApi for UnimplementedTemplateService {
+    fn create_template(&self, _r: CreateFsbTemplateRequest) -> Result<FsbTemplate, ApiError> {
+        Err(not_supported())
+    }
+    fn list_templates(
+        &self,
+        _m: Option<std::collections::BTreeMap<String, String>>,
+        _p: u32,
+        _ps: u32,
+    ) -> Result<(Vec<FsbTemplate>, u64), ApiError> {
+        Err(not_supported())
+    }
+    fn get_template(&self, _t: &str) -> Result<FsbTemplate, ApiError> {
+        Err(not_supported())
+    }
+    fn delete_template(&self, _t: &str) -> Result<(), ApiError> {
+        Err(not_supported())
+    }
+}
+
+static TEMPLATE_SERVICE: OnceLock<Arc<dyn TemplateServiceApi>> = OnceLock::new();
+
+fn template_service() -> &'static Arc<dyn TemplateServiceApi> {
+    TEMPLATE_SERVICE.get_or_init(|| Arc::new(UnimplementedTemplateService))
+}
+
+pub fn close_template_service() {
+    if let Some(service) = TEMPLATE_SERVICE.get() {
+        service.close();
+    }
+}
