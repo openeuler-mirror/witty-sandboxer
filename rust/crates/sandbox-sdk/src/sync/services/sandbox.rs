@@ -186,3 +186,50 @@ impl SandboxesSync for BlockingSandboxes {
         block_on(
             self.inner
                 .renew_sandbox_expiration(sandbox_id, new_expiration_time),
+        )
+    }
+
+    fn kill_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        block_on(self.inner.kill_sandbox(sandbox_id))
+    }
+
+    fn create_snapshot(
+        &self,
+        sandbox_id: &str,
+        request: Option<CreateSnapshotRequest>,
+    ) -> Result<SnapshotInfo> {
+        block_on(self.inner.create_snapshot(sandbox_id, request))
+    }
+
+    fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo> {
+        block_on(self.inner.get_snapshot(snapshot_id))
+    }
+
+    fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos> {
+        block_on(self.inner.list_snapshots(filter))
+    }
+
+    fn delete_snapshot(&self, snapshot_id: &str) -> Result<()> {
+        block_on(self.inner.delete_snapshot(snapshot_id))
+    }
+
+    fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo> {
+        block_on(self.inner.create_template(request))
+    }
+
+    fn get_template(&self, template_id: &str) -> Result<TemplateInfo> {
+        block_on(self.inner.get_template(template_id))
+    }
+
+    fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos> {
+        block_on(self.inner.list_templates(filter))
+    }
+
+    fn delete_template(&self, template_id: &str) -> Result<()> {
+        block_on(self.inner.delete_template(template_id))
+    }
+
+    fn invalidate_endpoint_cache(&self, sandbox_id: &str) {
+        self.inner.invalidate_endpoint_cache(sandbox_id);
+    }
+}
