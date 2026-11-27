@@ -151,3 +151,54 @@ pub struct PoolCreationSpec {
     pub idle_ttl: Duration,
     pub acquire_timeout: Duration,
 }
+
+#[derive(Debug, Clone)]
+pub struct PoolConfig {
+    pub spec: PoolCreationSpec,
+    pub acquire_policy: AcquirePolicy,
+    pub max_acquire_retries: i32,
+    pub reconcile_interval: Duration,
+    pub primary_lock_ttl: Duration,
+}
+
+impl PoolConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.spec.pool_name.trim().is_empty() {
+            return Err("pool_name must not be blank".into());
+        }
+        if self.spec.image.trim().is_empty() {
+            return Err("image must not be blank".into());
+        }
+        if self.spec.idle_ttl.is_zero() {
+            return Err("idle_ttl must be positive".into());
+        }
+        Ok(())
+    }
+
+    pub fn with_max_idle(&self, max_idle: usize) -> Self {
+        let mut config = self.clone();
+        config.spec.max_idle = max_idle;
+        config
+    }
+}
+
+pub type AsyncPoolConfig = PoolConfig;
+
+/// Synchronous pool state store (`PoolStateStore` Protocol).
+pub trait PoolStateStore: Send + Sync {
+    fn try_take_idle(&self, pool_name: &str) -> Option<String>;
+    fn put_idle(&self, pool_name: &str, sandbox_id: &str);
+    fn remove_idle(&self, pool_name: &str, sandbox_id: &str);
+    fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool;
+    fn renew_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool;
+    fn release_primary_lock(&self, pool_name: &str, owner_id: &str);
+    fn reap_expired_idle(&self, pool_name: &str, now: DateTime<Utc>);
+    fn snapshot_counters(&self, pool_name: &str) -> StoreCounters;
+    fn snapshot_idle_entries(&self, pool_name: &str) -> Vec<IdleEntry>;
+    fn get_max_idle(&self, pool_name: &str) -> Option<i64>;
+    fn set_max_idle(&self, pool_name: &str, max_idle: i64);
+    fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration);
+    fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState;
+    fn begin_destroy(&self, pool_name: &str, owner_id: &str);
+    fn clear_pool_state(&self, pool_name: &str);
+    fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState);
