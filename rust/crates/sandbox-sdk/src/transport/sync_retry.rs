@@ -27,3 +27,32 @@ pub fn execute<F, T>(
 where
     F: FnMut() -> SyncAttempt<T>,
 {
+    let started = Instant::now();
+    let mut retries_used: u32 = 0;
+    let mut previous_sleep = Duration::ZERO;
+    let mut rng = StdRng::from_entropy();
+
+    loop {
+        let outcome = match attempt() {
+            SyncAttempt::Done { outcome, value } => {
+                if !should_retry(
+                    method,
+                    &outcome,
+                    retries_used,
+                    policy,
+                    started.elapsed(),
+                    false,
+                    body_replayable,
+                ) {
+                    return value.ok_or_else(|| SandboxException::new("unexpected empty response"));
+                }
+                outcome
+            }
+            SyncAttempt::Transport { outcome, error } => {
+                let exception = crate::exceptions::SandboxConnectionException::new(format!(
+                    "transport error: {error}"
+                ));
+                if !should_retry(
+                    method,
+                    &outcome,
+                    retries_used,
