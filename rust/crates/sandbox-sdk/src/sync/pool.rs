@@ -29,3 +29,33 @@ impl SandboxPoolSync {
     /// TODO(rust-rewrite): Python accepts a synchronous `PoolStateStore` and
     /// wraps it in an executor. Once a sync store adapter lands, this
     /// constructor should accept `Arc<dyn PoolStateStore>`.
+    pub fn new(
+        config: PoolConfig,
+        manager: Arc<SandboxManager>,
+        store: Option<Arc<dyn crate::pool_types::AsyncPoolStateStore>>,
+    ) -> Self {
+        let store = store.unwrap_or_else(|| Arc::new(InMemoryAsyncPoolStore::default()));
+        Self {
+            inner: SandboxPoolAsync::new(config, store, manager),
+        }
+    }
+
+    pub fn config(&self) -> &PoolConfig {
+        self.inner.config()
+    }
+
+    pub fn as_async(&self) -> &SandboxPoolAsync {
+        &self.inner
+    }
+
+    pub fn state(&self) -> PoolState {
+        block_on(self.inner.snapshot()).state.unwrap_or(PoolState::NotStarted)
+    }
+
+    pub fn start(&self) -> Result<()> {
+        block_on(self.inner.start())
+    }
+
+    pub fn acquire(&self, policy: AcquirePolicy) -> Result<SandboxSync> {
+        block_on(self.inner.acquire(policy)).map(SandboxSync::from_async)
+    }
