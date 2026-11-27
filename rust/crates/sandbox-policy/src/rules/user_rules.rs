@@ -177,3 +177,62 @@ pub fn apply_user_rules(tables: &mut RuleTables) {
     // 权限晚于安全名单登记，同一命令不能同时变成 safe 又自动补权。
     for (index, raw) in section_items(&document, "permissions").into_iter().enumerate() {
         if let Some(cleaned) = clean_rule(&raw, "permissions", index, "command", &mut reserved) {
+            tables.permission_rules.push(cleaned);
+        }
+    }
+
+    // Shell 操作符。
+    let mut extra_unsafe: HashSet<String> = HashSet::new();
+    let mut extra_safe_ops: HashSet<String> = HashSet::new();
+    extend_operators(
+        &document,
+        "shell_unsafe_operators",
+        &mut reserved,
+        &mut extra_unsafe,
+    );
+    extend_operators(
+        &document,
+        "shell_safe_operators",
+        &mut reserved,
+        &mut extra_safe_ops,
+    );
+
+    if !extra_safe.is_empty() {
+        tables.safe_commands.extend(extra_safe);
+    }
+    if !extra_linux.is_empty() {
+        tables.safe_commands_linux.extend(extra_linux);
+    }
+    if !extra_unsafe.is_empty() {
+        tables.shell_unsafe_operators.extend(extra_unsafe);
+    }
+    if !extra_safe_ops.is_empty() {
+        tables.shell_safe_operators.extend(extra_safe_ops);
+    }
+}
+
+/// 解析 `rules.yaml`（对应 `_load_user_document`；解析错误时忽略整个文件）。
+fn load_user_document() -> serde_yaml::Mapping {
+    let loaded: Result<Value, _> = serde_yaml::from_str(USER_RULES_YAML);
+    let value = match loaded {
+        Ok(value) => value,
+        Err(exc) => {
+            warn(&format!("解析失败，已忽略整个文件 ({exc})"));
+            return serde_yaml::Mapping::new();
+        }
+    };
+    match value {
+        Value::Null => serde_yaml::Mapping::new(),
+        Value::Mapping(mapping) => mapping,
+        _ => {
+            warn("根节点必须是 mapping，已忽略整个文件");
+            serde_yaml::Mapping::new()
+        }
+    }
+}
+
+/// 取出顶层列表段（非列表时告警并忽略）。
+fn section_items(document: &serde_yaml::Mapping, key: &str) -> Vec<Value> {
+    let value = match document.get(Value::String(key.to_string())) {
+        None | Some(Value::Null) => return Vec::new(),
+        Some(value) => value,
