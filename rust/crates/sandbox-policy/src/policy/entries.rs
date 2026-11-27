@@ -27,3 +27,31 @@ pub fn read_only_entries() -> Vec<Value> {
     vec![special_entry("root", "read")]
 }
 
+/// 工作区可写模板：根目录只读 + cwd / /tmp 可写。
+pub fn workspace_write_entries() -> Vec<Value> {
+    vec![
+        special_entry("root", "read"),
+        special_entry("current_working_directory", "write"),
+        special_entry("slash_tmp", "write"),
+    ]
+}
+
+/// 根据分类和额外权限构建 FileSystemSandboxPolicy JSON。
+///
+/// 仅 default 分类允许合并额外权限。
+pub fn build_filesystem_policy(
+    decision: &str,
+    additional_permissions: &Option<AdditionalPermissions>,
+) -> Value {
+    let mut entries = if decision == "safe" {
+        read_only_entries()
+    } else {
+        workspace_write_entries()
+    };
+
+    if decision == "default" {
+        if let Some(perms) = additional_permissions {
+            if let Some(filesystem) = &perms.file_system {
+                for write_path in &filesystem.write {
+                    entries.push(absolute_path_entry(write_path, "write"));
+                }
