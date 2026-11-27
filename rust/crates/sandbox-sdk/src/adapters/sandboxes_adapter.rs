@@ -233,3 +233,61 @@ impl Sandboxes for SandboxesAdapter {
         let value = self
             .request(
                 Method::PATCH,
+                &format!("/sandboxes/{}/metadata", quote_path_segment(sandbox_id)),
+                Some(serde_json::json!(patch)),
+            )
+            .await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid sandbox info: {error}")))
+    }
+
+    async fn get_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint> {
+        let key: EndpointKey = (
+            sandbox_id.to_string(),
+            port,
+            use_server_proxy,
+            None,
+        );
+        match &self.cache {
+            None => {
+                self.fetch_endpoint(sandbox_id, port, use_server_proxy, None)
+                    .await
+            }
+            Some(cache) => {
+                // Cached endpoints are returned directly; misses are fetched
+                // under the cache lock to avoid duplicate round-trips.
+                let mut guard = cache.lock().await;
+                if let Some(endpoint) = guard.get(&key) {
+                    return Ok(endpoint);
+                }
+                drop(guard);
+                let endpoint = self.fetch_endpoint(sandbox_id, port, use_server_proxy, None).await?;
+                cache.lock().await.put(key, endpoint.clone());
+                Ok(endpoint)
+            }
+        }
+    }
+
+    async fn get_signed_sandbox_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        expires: i64,
+        use_server_proxy: bool,
+    ) -> Result<SandboxEndpoint> {
+        // Signed endpoints are never cached: the token is caller-specific.
+        self.fetch_endpoint(sandbox_id, port, use_server_proxy, Some(expires))
+            .await
+    }
+
+    async fn pause_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        self.request(
+            Method::POST,
+            &format!("/sandboxes/{}/pause", quote_path_segment(sandbox_id)),
+            None,
+        )
