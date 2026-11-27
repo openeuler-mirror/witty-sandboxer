@@ -200,3 +200,53 @@ impl IsolationSession for IsolatedSessionImpl {
             .client
             .request(
                 Method::GET,
+                &self.session_path(&format!(
+                    "/runs/{}/logs?cursor={cursor}",
+                    quote_path_segment(run_id)
+                )),
+                None,
+            )
+            .await?;
+        decode(value)
+    }
+
+    async fn get(&self) -> Result<IsolatedSessionState> {
+        let value = self
+            .client
+            .request(Method::GET, &self.session_path(""), None)
+            .await?;
+        decode(value)
+    }
+
+    async fn delete(&self) -> Result<()> {
+        self.client
+            .request(Method::DELETE, &self.session_path(""), None)
+            .await
+            .map(|_| ())
+    }
+}
+
+/// Service managing namespace-isolated bash sessions.
+pub struct IsolatedSessionsAdapter {
+    client: Arc<IsolatedClient>,
+}
+
+impl IsolatedSessionsAdapter {
+    pub fn new(config: ConnectionConfig, endpoint: SandboxEndpoint) -> Self {
+        Self {
+            client: Arc::new(IsolatedClient { config, endpoint }),
+        }
+    }
+}
+
+#[async_trait]
+impl IsolationService for IsolatedSessionsAdapter {
+    async fn create(
+        &self,
+        request: CreateIsolatedSessionRequest,
+    ) -> Result<Arc<dyn IsolationSession>> {
+        let value = self
+            .client
+            .request(
+                Method::POST,
+                "/isolated/sessions",
