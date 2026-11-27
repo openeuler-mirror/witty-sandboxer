@@ -36,3 +36,41 @@ where
     let started = Instant::now();
     let mut retries_used: u32 = 0;
     let mut previous_sleep = Duration::ZERO;
+    let mut rng = StdRng::from_entropy();
+    let mut last_error: Option<SandboxException> = None;
+
+    loop {
+        let outcome = match attempt().await {
+            Attempt::Done { outcome, value } => {
+                let retry = should_retry(
+                    method,
+                    &outcome,
+                    retries_used,
+                    policy,
+                    started.elapsed(),
+                    false,
+                    body_replayable,
+                );
+                if !retry {
+                    return match value {
+                        Some(value) => Ok(value),
+                        None => Err(last_error.unwrap_or_else(|| {
+                            SandboxException::new("unexpected empty response")
+                        })),
+                    };
+                }
+                outcome
+            }
+            Attempt::Transport { outcome, error } => {
+                let exception = classify_to_exception(error);
+                if !should_retry(
+                    method,
+                    &outcome,
+                    retries_used,
+                    policy,
+                    started.elapsed(),
+                    false,
+                    body_replayable,
+                ) {
+                    return Err(exception);
+                }
