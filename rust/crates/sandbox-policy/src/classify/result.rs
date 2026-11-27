@@ -50,3 +50,28 @@ pub fn pack(
     decision: &str,
     reason: impl Into<String>,
     command: &str,
+    additional_permissions: Option<AdditionalPermissions>,
+) -> Classification {
+    Classification {
+        decision: decision.to_string(),
+        reason: reason.into(),
+        command: command.to_string(),
+        additional_permissions,
+    }
+}
+
+/// shlex 拆分命令；解析失败时退化为按空白拆分（对应 `_parse_command`）。
+pub fn parse_command(command: &str) -> Vec<String> {
+    match shell_words::split(command) {
+        Ok(parts) => parts,
+        Err(_) => command.split_whitespace().map(str::to_string).collect(),
+    }
+}
+
+/// 取可执行文件名（对应 `PurePath(parts[0]).name`）。
+pub fn path_name(s: &str) -> String {
+    Path::new(s)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
