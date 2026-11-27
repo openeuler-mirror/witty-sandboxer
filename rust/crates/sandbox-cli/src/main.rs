@@ -51,3 +51,56 @@ pub struct Cli {
     /// Enable verbose/debug output.
     #[arg(short, long)]
     pub verbose: bool,
+    /// Disable colored output.
+    #[arg(long)]
+    pub no_color: bool,
+
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Manage sandboxes.
+    Sandbox {
+        #[command(subcommand)]
+        command: commands::sandbox::SandboxCommand,
+    },
+    /// Manage the CLI configuration.
+    Config {
+        #[command(subcommand)]
+        command: ConfigCommand,
+    },
+    /// Run commands inside a sandbox.
+    Command(StubArgs),
+    /// Manage sandbox files.
+    File(StubArgs),
+    /// Manage sandbox egress rules.
+    Egress(StubArgs),
+    /// Manage the sandbox credential vault.
+    CredentialVault(StubArgs),
+    /// Collect sandbox diagnostics.
+    Diagnostics(StubArgs),
+    /// Developer/operations endpoints.
+    Devops(StubArgs),
+    /// List or install bundled agent skills.
+    Skills(StubArgs),
+}
+
+/// Arguments for groups whose translation is still pending.
+#[derive(Debug, clap::Args)]
+pub struct StubArgs {
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommand {
+    /// Create a default CLI config file.
+    Init {
+        #[arg(long)]
+        force: bool,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Show the resolved configuration.
