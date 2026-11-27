@@ -121,3 +121,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     loaded.validate()?;
 
     let tenant_provider = build_tenant_provider(&loaded);
+
+    // Interactive confirmation when unauthenticated (mirrors `api_key_confirm`).
+    if tenant_provider.is_none() {
+        let insecure = std::env::var(INSECURE_SERVER_ENV_VAR).ok();
+        if let Err(err) =
+            startup_guard::api_key_confirm(loaded.server.api_key.as_deref(), insecure.as_deref())
+        {
+            tracing::error!(error = %err, "API key startup confirmation failed");
+            std::process::exit(1);
+        }
+    }
+
+    if let Some(provider) = &tenant_provider {
+        provider.start();
+    }
+
+    let host = loaded.server.host.clone();
+    let port = loaded.server.port;
+    let _ = config::set_config(loaded);
+    let config = config::get_config();
+
+    // TODO(rust-rewrite): lifespan wiring for secure-runtime validation, renew
+    // intent consumer, proxy renew coordinator and OTLP metrics setup belongs to
+    // the integration modules and is not wired yet.
+
+    let app = build_app(config, tenant_provider.clone());
+    let addr: SocketAddr = format!("{host}:{port}").parse()?;
+    tracing::info!(%addr, runtime = %config.runtime.runtime_type, "starting OpenSandbox server");
+
+    axum::Server::bind(&addr)
+        .serve(app.into_make_service())
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+
+    // Shutdown hooks (mirrors the lifespan teardown).
+    if let Some(provider) = &tenant_provider {
+        provider.close();
+    }
+    Ok(())
+}
