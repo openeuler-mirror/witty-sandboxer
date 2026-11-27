@@ -413,3 +413,62 @@ fn clean_rule(
         _ => {
             cleaned.command = Some(identity.clone());
         }
+    }
+
+    // permissions 段的 reason 不是必须的。
+    if section != "permissions" {
+        let reason = mapping
+            .get(Value::String("reason".to_string()))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        match reason {
+            Some(reason) => cleaned.reason = Some(reason.to_string()),
+            None => {
+                warn(&format!("{where_} 缺少 reason，已忽略"));
+                return None;
+            }
+        }
+    }
+
+    if let Some(os) = mapping.get(Value::String("os".to_string())) {
+        match os.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(os) => cleaned.os = Some(os.to_string()),
+            None => {
+                warn(&format!("{where_}.os 必须是字符串，已忽略该规则"));
+                return None;
+            }
+        }
+    }
+    if let Some(recursive) = mapping.get(Value::String("recursive".to_string())) {
+        match recursive {
+            Value::Boolean(flag) => cleaned.recursive = Some(*flag),
+            _ => {
+                warn(&format!("{where_}.recursive 必须是布尔值，已忽略该规则"));
+                return None;
+            }
+        }
+    }
+
+    for key in LIST_FIELDS {
+        if let Some(values) = mapping.get(Value::String(key.to_string())) {
+            let values = string_list(values, &format!("{where_}.{key}"))?;
+            match *key {
+                "first_arg_in" => cleaned.first_arg_in = Some(values),
+                "flags" => cleaned.flags = Some(values),
+                "subcommands" => cleaned.subcommands = Some(values),
+                "target_in" => cleaned.target_in = Some(values),
+                "args_contain" => cleaned.args_contain = Some(values),
+                "deny_args" => cleaned.deny_args = Some(values),
+                _ => cleaned.deny_arg_prefixes = Some(values),
+            }
+        }
+    }
+
+    if section == "permissions" {
+        let grant = clean_grant(
+            mapping.get(Value::String("grant".to_string())),
+            &format!("{where_}.grant"),
+        )?;
+        cleaned.grant = grant;
+    }
