@@ -498,3 +498,65 @@ impl Sandbox {
         health_check_polling_interval: Duration,
         skip_health_check: bool,
     ) -> Result<Sandbox> {
+        if sandbox_id.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Sandbox ID must be specified").into());
+        }
+        let config = connection_config
+            .unwrap_or_default()
+            .with_transport_if_missing()?;
+        let factory = AdapterFactory::new(config.clone());
+        let sandboxes = factory.create_sandbox_service();
+        let sandbox = Sandbox::new(
+            sandbox_id.to_string(),
+            config,
+            SandboxOrigin::UNKNOWN.to_string(),
+            factory,
+            sandboxes,
+        );
+        let mut budget = ReadinessBudget::new(ready_timeout, health_check_polling_interval)?;
+        let service = sandbox.sandboxes.clone();
+        let sandbox_id = sandbox.sandbox_id.clone();
+        let proxy = sandbox.config.use_server_proxy;
+        budget
+            .endpoint(|| {
+                let service = service.clone();
+                let sandbox_id = sandbox_id.clone();
+                async move {
+                    service
+                        .get_sandbox_endpoint(&sandbox_id, DEFAULT_EXECD_PORT, proxy)
+                        .await
+                }
+            })
+            .await?;
+        if !skip_health_check {
+            sandbox.check_ready_with(budget).await?;
+        }
+        Ok(sandbox)
+    }
+
+    /// Resume a paused sandbox, then wait for readiness.
+    pub async fn resume(
+        sandbox_id: &str,
+        connection_config: Option<ConnectionConfig>,
+        ready_timeout: Duration,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Sandbox> {
+        let config = connection_config
+            .unwrap_or_default()
+            .with_transport_if_missing()?;
+        let factory = AdapterFactory::new(config.clone());
+        let sandboxes = factory.create_sandbox_service();
+        sandboxes.resume_sandbox(sandbox_id).await?;
+        let sandbox = Sandbox::new(
+            sandbox_id.to_string(),
+            config,
+            SandboxOrigin::UNKNOWN.to_string(),
+            factory,
+            sandboxes,
+        );
+        let mut budget = ReadinessBudget::new(ready_timeout, health_check_polling_interval)?;
+        let service = sandbox.sandboxes.clone();
+        let sandbox_id = sandbox.sandbox_id.clone();
+        let proxy = sandbox.config.use_server_proxy;
+        budget
