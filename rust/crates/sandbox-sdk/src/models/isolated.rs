@@ -38,3 +38,43 @@ pub struct CreateIsolatedSessionRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub share_net: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_passthrough: Option<EnvPassthroughSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedSessionInfo {
+    pub session_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<DateTime<Utc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<IsolatedWorkspaceSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra_writable: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binds: Option<Vec<BindMount>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub share_net: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env_passthrough: Option<EnvPassthroughSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid_mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_timeout_seconds: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct IsolatedSessionState {
