@@ -120,3 +120,64 @@ pub fn dangerous_rules() -> Vec<Rule> {
             command: Some("find".to_string()),
             args_contain: Some(
                 ["-delete", "-exec", "-execdir", "-ok", "-okdir"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            reason: Some("find 执行删除或外部命令".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("sed".to_string()),
+            flags: Some(vec!["-i".to_string()]),
+            reason: Some("sed 原地修改文件".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("git".to_string()),
+            subcommands: Some(vec!["clean".to_string()]),
+            reason: Some("git clean 删除未跟踪文件".to_string()),
+            ..Default::default()
+        },
+        cmd_rule("sudo", "提权执行"),
+    ]
+}
+
+/// 安全命令 - 只读模板（禁网）。
+pub fn safe_commands() -> HashSet<String> {
+    [
+        "cat", "cd", "cut", "echo", "expr", "false", "grep", "head", "id", "ls", "nl",
+        "paste", "pwd", "rev", "seq", "stat", "tail", "tr", "true", "uname", "uniq",
+        "wc", "which", "whoami",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
+}
+
+/// 仅 Linux 的安全命令。
+pub fn safe_commands_linux() -> HashSet<String> {
+    ["numfmt", "tac"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect()
+}
+
+/// 条件安全命令（git 和 sed 有 special_handler，在代码中单独处理）。
+pub fn safe_conditional() -> Vec<Rule> {
+    vec![
+        Rule {
+            command: Some("base64".to_string()),
+            deny_args: Some(
+                ["-o", "--output", "--output="]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            deny_arg_prefixes: Some(vec!["-o".to_string()]), // -ob64.txt 形式
+            reason: Some("Base64 编解码（无输出重定向）".to_string()),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("find".to_string()),
+            deny_args: Some(
