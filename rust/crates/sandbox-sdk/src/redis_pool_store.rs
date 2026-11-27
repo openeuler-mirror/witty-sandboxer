@@ -53,3 +53,58 @@ impl RedisPoolStateStore {
     ) -> TakeIdleResult {
         let keys = vec![self.pool_key(pool_name, "idle")];
         let args = vec![min_remaining_ttl.as_millis().to_string()];
+        let result = self
+            .redis
+            .eval("-- TODO(rust-rewrite): _TAKE_IDLE_LUA", &keys, &args);
+        decode_take_idle_result(result)
+    }
+}
+
+pub fn decode_take_idle_result(result: Option<String>) -> TakeIdleResult {
+    let Some(result) = result else {
+        return TakeIdleResult {
+            sandbox_id: None,
+            idle_remaining: 0,
+        };
+    };
+    let mut parts = result.splitn(2, ':');
+    let sandbox_id = parts.next().filter(|value| !value.is_empty());
+    let idle_remaining = parts
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
+    TakeIdleResult {
+        sandbox_id: sandbox_id.map(|value| value.to_string()),
+        idle_remaining,
+    }
+}
+
+impl PoolStateStore for RedisPoolStateStore {
+    fn try_take_idle(&self, pool_name: &str) -> Option<String> {
+        self.try_take_idle_min_ttl(pool_name, Duration::ZERO).sandbox_id
+    }
+
+    fn put_idle(&self, pool_name: &str, _sandbox_id: &str) {
+        // TODO(rust-rewrite): fenced Lua write (destroy-state aware).
+        tracing::debug!(pool = pool_name, "redis put_idle not yet implemented");
+    }
+
+    fn remove_idle(&self, pool_name: &str, _sandbox_id: &str) {
+        tracing::debug!(pool = pool_name, "redis remove_idle not yet implemented");
+    }
+
+    fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        let keys = vec![self.pool_key(pool_name, "primary")];
+        let args = vec![owner_id.to_string(), ttl.as_millis().to_string()];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _ACQUIRE_LOCK_LUA", &keys, &args)
+            .as_deref()
+            == Some("1")
+    }
+
+    fn renew_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        let keys = vec![self.pool_key(pool_name, "primary")];
+        let args = vec![owner_id.to_string(), ttl.as_millis().to_string()];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _RENEW_LOCK_LUA", &keys, &args)
+            .as_deref()
