@@ -131,3 +131,47 @@ impl SandboxServiceHelpers {
     pub fn apply_metadata_patch(
         labels: &BTreeMap<String, String>,
         patch: &PatchSandboxMetadataRequest,
+    ) -> Result<BTreeMap<String, String>, ApiError> {
+        for key in patch.keys() {
+            if Self::is_system_label(key) {
+                return Err(ApiError::bad_request_with_code(
+                    "INVALID_METADATA_LABEL",
+                    format!("Metadata key '{key}' is reserved (opensandbox.io/ prefix)."),
+                ));
+            }
+        }
+
+        let additions: BTreeMap<String, String> = patch
+            .iter()
+            .filter_map(|(k, v)| v.as_ref().map(|v| (k.clone(), v.clone())))
+            .collect();
+        if !additions.is_empty() {
+            crate::services::validators::ensure_metadata_labels(Some(&additions))?;
+        }
+
+        let mut current: BTreeMap<String, String> = labels
+            .iter()
+            .filter(|(k, _)| !Self::is_system_label(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+
+        for (key, value) in patch {
+            match value {
+                None => {
+                    current.remove(key);
+                }
+                Some(v) => {
+                    current.insert(key.clone(), v.clone());
+                }
+            }
+        }
+
+        let mut new_labels: BTreeMap<String, String> = labels
+            .iter()
+            .filter(|(k, _)| Self::is_system_label(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        new_labels.extend(current);
+        Ok(new_labels)
+    }
+}
