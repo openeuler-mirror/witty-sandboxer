@@ -30,3 +30,34 @@ pub struct UnimplementedPoolService;
 
 fn not_supported() -> ApiError {
     ApiError::new(
+        StatusCode::NOT_IMPLEMENTED,
+        SandboxErrorCodes::K8S_POOL_NOT_SUPPORTED,
+        "Pool management is only available when runtime.type is 'kubernetes'.",
+    )
+}
+
+impl PoolServiceApi for UnimplementedPoolService {
+    fn create_pool(&self, _r: CreatePoolRequest) -> Result<PoolResponse, ApiError> {
+        Err(not_supported())
+    }
+    fn list_pools(&self) -> Result<ListPoolsResponse, ApiError> {
+        Err(not_supported())
+    }
+    fn get_pool(&self, _n: &str) -> Result<PoolResponse, ApiError> {
+        Err(not_supported())
+    }
+    fn update_pool(&self, _n: &str, _r: UpdatePoolRequest) -> Result<PoolResponse, ApiError> {
+        Err(not_supported())
+    }
+    fn delete_pool(&self, _n: &str) -> Result<(), ApiError> {
+        Err(not_supported())
+    }
+}
+
+static POOL_SERVICE: OnceLock<Arc<dyn PoolServiceApi>> = OnceLock::new();
+
+fn pool_service() -> &'static Arc<dyn PoolServiceApi> {
+    POOL_SERVICE.get_or_init(|| Arc::new(UnimplementedPoolService))
+}
+
+pub async fn create_pool(Json(request): Json<CreatePoolRequest>) -> Result<(StatusCode, Json<PoolResponse>), ApiError> {
