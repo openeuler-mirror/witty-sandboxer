@@ -86,3 +86,46 @@ pub fn match_rule(
                     .any(|dir| target == dir || target.starts_with(&format!("{dir}/")))
             });
         if !hit {
+            return (false, String::new());
+        }
+    }
+
+    // args_contain: 参数含这些子串（OR 逻辑；带空格模式为 AND 精确匹配）。
+    if let Some(patterns) = &rule.args_contain {
+        let mut found = false;
+        for pattern in patterns {
+            if pattern.contains(' ') {
+                // "空格模式"：拆出的每个词都须是独立参数。
+                if pattern
+                    .split_whitespace()
+                    .all(|word| args.iter().any(|arg| arg == word))
+                {
+                    found = true;
+                    break;
+                }
+            } else if args.iter().any(|arg| arg.contains(pattern.as_str())) {
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            return (false, String::new());
+        }
+    }
+
+    (true, reason)
+}
+
+/// 当前平台是否匹配规则的 os 字段（对应 Python 的 `sys.platform` 比较）。
+fn is_current_os(os: &str) -> bool {
+    let platform = if cfg!(target_os = "linux") {
+        "linux"
+    } else if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else {
+        "unknown"
+    };
+    platform == os
+}
