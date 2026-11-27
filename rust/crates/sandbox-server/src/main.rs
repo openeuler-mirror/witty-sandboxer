@@ -39,3 +39,44 @@ async fn version_info() -> Json<serde_json::Value> {
     Json(json!({ "version": PACKAGE_VERSION }))
 }
 
+/// Build the tenant provider selected by `[tenants]` (`_build_tenant_provider`).
+fn build_tenant_provider(config: &AppConfig) -> Option<Arc<dyn TenantProvider>> {
+    let tenants = config.tenants.as_ref()?;
+    if tenants.provider.as_deref() == Some("http") {
+        return Some(Arc::new(HttpTenantProvider::new(HttpTenantProviderConfig {
+            endpoint: tenants.endpoint.clone().unwrap_or_default(),
+            max_stale_seconds: tenants.max_stale_seconds.unwrap_or(60),
+            timeout_seconds: tenants.timeout_seconds.unwrap_or(5),
+            auth_header: tenants.auth_header.clone(),
+            auth_token: tenants.auth_token.clone(),
+        })));
+    }
+
+    // File-backed provider. Python's `FileTenantProvider()` reads its well-known
+    // config file; the Rust port uses `tenants.config_file` when set.
+    let provider = match tenants.config_file.as_deref() {
+        Some(path) if !path.trim().is_empty() => {
+            FileTenantProvider::from_path(Path::new(path)).unwrap_or_else(|err| {
+                tracing::warn!(error = %err, "failed to load tenant config file; starting empty");
+                FileTenantProvider::new(Vec::new())
+            })
+        }
+        _ => FileTenantProvider::new(Vec::new()),
+    };
+    Some(Arc::new(provider))
+}
+
+/// CORS layer mirroring `CORSMiddleware(allow_origins=["*"], ...)`.
+fn cors_layer() -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(Any)
+        .allow_credentials(true)
+        .allow_methods(Any)
+        .allow_headers(Any)
+        .expose_headers([HeaderName::from_static(
+            "open-sandbox-origin",
+        )])
+}
+
+/// Build the application router (root + `/v1`), matching the Python include order.
+fn build_app(config: &'static AppConfig, provider: Option<Arc<dyn TenantProvider>>) -> Router {
