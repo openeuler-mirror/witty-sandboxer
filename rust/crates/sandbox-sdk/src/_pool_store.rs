@@ -94,3 +94,51 @@ impl PoolStateStore for InMemoryPoolStateStore {
 
     fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
         let now = Utc::now();
+        self.with_pool(pool_name, |state| {
+            if let (Some(owner), Some(expires)) = (&state.primary_owner, state.primary_expires_at) {
+                if expires > now && owner != owner_id {
+                    return false;
+                }
+            }
+            state.primary_owner = Some(owner_id.to_string());
+            state.primary_expires_at =
+                Some(now + chrono::Duration::from_std(ttl).unwrap_or_default());
+            true
+        })
+    }
+
+    fn renew_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        self.with_pool(pool_name, |state| {
+            if state.primary_owner.as_deref() != Some(owner_id) {
+                return false;
+            }
+            state.primary_expires_at =
+                Some(Utc::now() + chrono::Duration::from_std(ttl).unwrap_or_default());
+            true
+        })
+    }
+
+    fn release_primary_lock(&self, pool_name: &str, owner_id: &str) {
+        self.with_pool(pool_name, |state| {
+            if state.primary_owner.as_deref() == Some(owner_id) {
+                state.primary_owner = None;
+                state.primary_expires_at = None;
+            }
+        });
+    }
+
+    fn reap_expired_idle(&self, pool_name: &str, now: DateTime<Utc>) {
+        self.with_pool(pool_name, |state| Self::reap_locked(state, now));
+    }
+
+    fn snapshot_counters(&self, pool_name: &str) -> StoreCounters {
+        let now = Utc::now();
+        self.with_pool(pool_name, |state| {
+            Self::reap_locked(state, now);
+            StoreCounters {
+                idle_count: state.idle.len() as i64,
+                max_idle: state.max_idle,
+                destroy_state: Some(state.destroy_state),
+            }
+        })
+    }
