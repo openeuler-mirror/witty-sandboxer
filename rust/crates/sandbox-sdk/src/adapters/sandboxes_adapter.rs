@@ -57,3 +57,62 @@ impl SandboxesAdapter {
         suffix: &str,
         body: Option<serde_json::Value>,
     ) -> Result<serde_json::Value> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            method,
+            self.url(suffix),
+            &self.config.retry_policy,
+            bearer_headers(&self.config),
+            body,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        parse_json(response).await
+    }
+
+    async fn create_body(&self, params: &CreateSandboxParams) -> Result<serde_json::Value> {
+        if let Some(spec) = &params.spec {
+            spec.validate().map_err(SandboxException::from)?;
+        }
+        if let Some(lifecycle) = &params.lifecycle {
+            lifecycle.validate().map_err(SandboxException::from)?;
+        }
+        if let Some(volumes) = &params.volumes {
+            for volume in volumes {
+                volume.validate().map_err(SandboxException::from)?;
+            }
+        }
+        let mut body = serde_json::Map::new();
+        if let Some(spec) = &params.spec {
+            body.insert("image".into(), serde_json::json!(spec));
+        }
+        if let Some(entrypoint) = &params.entrypoint {
+            body.insert("entrypoint".into(), serde_json::json!(entrypoint));
+        }
+        body.insert("env".into(), serde_json::json!(params.env));
+        body.insert("metadata".into(), serde_json::json!(params.metadata));
+        if let Some(timeout) = params.timeout {
+            body.insert("timeout".into(), serde_json::json!(timeout.as_secs()));
+        }
+        body.insert("resource".into(), serde_json::json!(params.resource));
+        if let Some(policy) = &params.network_policy {
+            body.insert("networkPolicy".into(), serde_json::json!(policy));
+        }
+        body.insert("extensions".into(), serde_json::json!(params.extensions));
+        if let Some(volumes) = &params.volumes {
+            body.insert("volumes".into(), serde_json::json!(volumes));
+        }
+        if let Some(platform) = &params.platform {
+            body.insert("platform".into(), serde_json::json!(platform));
+        }
+        if params.secure_access {
+            body.insert("secureAccess".into(), serde_json::json!(true));
+        }
+        if let Some(snapshot_id) = &params.snapshot_id {
+            body.insert("snapshotId".into(), serde_json::json!(snapshot_id));
+        }
+        if let Some(proxy) = &params.credential_proxy {
