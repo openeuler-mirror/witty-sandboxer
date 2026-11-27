@@ -114,3 +114,61 @@ pub async fn create_sandbox(
 
 pub async fn list_sandboxes(
     Query(q): Query<ListSandboxesQuery>,
+) -> Result<Json<ListSandboxesResponse>, ApiError> {
+    let metadata = match q.metadata.as_deref() {
+        Some(m) if !m.is_empty() => Some(parse_metadata_filter(m)?),
+        _ => None,
+    };
+    let state = q
+        .state
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split(',').map(|v| v.to_string()).collect::<Vec<_>>());
+    let request = ListSandboxesRequest {
+        filter: SandboxFilter { state, metadata },
+        pagination: Some(PaginationRequest {
+            page: q.page,
+            page_size: q.page_size,
+        }),
+    };
+    Ok(Json(sandbox_service().list_sandboxes(request)?))
+}
+
+pub async fn get_sandbox(Path(sandbox_id): Path<String>) -> Result<Json<Sandbox>, ApiError> {
+    Ok(Json(sandbox_service().get_sandbox(&sandbox_id)?))
+}
+
+pub async fn patch_sandbox_metadata(
+    Path(sandbox_id): Path<String>,
+    Json(patch): Json<PatchSandboxMetadataRequest>,
+) -> Result<Json<Sandbox>, ApiError> {
+    Ok(Json(sandbox_service().patch_sandbox_metadata(&sandbox_id, patch)?))
+}
+
+pub async fn delete_sandbox(Path(sandbox_id): Path<String>) -> Result<StatusCode, ApiError> {
+    sandbox_service().delete_sandbox(&sandbox_id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub async fn pause_sandbox(Path(sandbox_id): Path<String>) -> Result<StatusCode, ApiError> {
+    sandbox_service().pause_sandbox(&sandbox_id)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn resume_sandbox(Path(sandbox_id): Path<String>) -> Result<StatusCode, ApiError> {
+    sandbox_service().resume_sandbox(&sandbox_id)?;
+    Ok(StatusCode::ACCEPTED)
+}
+
+pub async fn renew_sandbox_expiration(
+    Path(sandbox_id): Path<String>,
+    Json(request): Json<RenewSandboxExpirationRequest>,
+) -> Result<Json<RenewSandboxExpirationResponse>, ApiError> {
+    Ok(Json(sandbox_service().renew_expiration(&sandbox_id, request)?))
+}
+
+pub async fn create_snapshot(
+    Path(sandbox_id): Path<String>,
+    request: Option<Json<CreateSnapshotRequest>>,
+) -> Result<impl IntoResponse, ApiError> {
+    let create_request = request.map(|Json(r)| r).unwrap_or_default();
