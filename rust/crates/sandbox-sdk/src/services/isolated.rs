@@ -30,3 +30,35 @@ pub trait IsolationSession: Send + Sync {
         handlers: Option<ExecutionHandlers>,
     ) -> Result<Execution>;
 
+    async fn run_background(
+        &self,
+        code: &str,
+        opts: Option<IsolatedRunOpts>,
+    ) -> Result<IsolatedBackgroundRun>;
+
+    async fn run_status(&self, run_id: &str) -> Result<IsolatedRunStatus>;
+
+    async fn run_logs(&self, run_id: &str, cursor: i64) -> Result<IsolatedRunLogs>;
+
+    async fn get(&self) -> Result<IsolatedSessionState>;
+
+    async fn delete(&self) -> Result<()>;
+}
+
+/// Keyword-argument bundle for [`IsolationService::run_once`].
+#[derive(Debug, Clone)]
+pub struct RunOnceParams {
+    pub workspace: String,
+    pub workspace_mode: Option<String>,
+    pub opts: Option<IsolatedRunOpts>,
+    pub handlers: Option<ExecutionHandlers>,
+    pub profile: Option<String>,
+    pub share_net: Option<bool>,
+    pub binds: Option<Vec<BindMount>>,
+}
+
+/// Service for managing namespace-isolated bash sessions.
+#[async_trait]
+pub trait IsolationService: Send + Sync {
+    async fn create(&self, request: CreateIsolatedSessionRequest) -> Result<Arc<dyn IsolationSession>>;
+
