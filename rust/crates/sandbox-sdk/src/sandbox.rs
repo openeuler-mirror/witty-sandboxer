@@ -560,3 +560,65 @@ impl Sandbox {
         let sandbox_id = sandbox.sandbox_id.clone();
         let proxy = sandbox.config.use_server_proxy;
         budget
+            .endpoint(|| {
+                let service = service.clone();
+                let sandbox_id = sandbox_id.clone();
+                async move {
+                    service
+                        .get_sandbox_endpoint(&sandbox_id, DEFAULT_EXECD_PORT, proxy)
+                        .await
+                }
+            })
+            .await?;
+        if !skip_health_check {
+            sandbox.check_ready_with(budget).await?;
+        }
+        Ok(sandbox)
+    }
+
+    /// Build a readiness timeout with the Python-compatible message.
+    pub fn ready_timeout_error(timeout: Duration) -> SandboxException {
+        SandboxReadyTimeoutException::new(format!(
+            "Sandbox health check timed out after {}s",
+            timeout.as_secs_f64()
+        ))
+        .into()
+    }
+}
+
+/// Adapter implementing `MetricsConnection` for the sandbox config.
+struct ConnectMetrics {
+    api_key: String,
+    base_url: String,
+    timeout: Duration,
+    disabled: bool,
+}
+
+impl From<&ConnectionConfig> for ConnectMetrics {
+    fn from(config: &ConnectionConfig) -> Self {
+        Self {
+            api_key: config.get_api_key(),
+            base_url: config.get_base_url(),
+            timeout: config.request_timeout,
+            disabled: config.disable_metrics,
+        }
+    }
+}
+
+impl crate::internal::lifecycle_metrics::MetricsConnection for ConnectMetrics {
+    fn get_api_key(&self) -> String {
+        self.api_key.clone()
+    }
+
+    fn get_base_url(&self) -> String {
+        self.base_url.clone()
+    }
+
+    fn request_timeout(&self) -> Duration {
+        self.timeout
+    }
+
+    fn metrics_disabled(&self) -> bool {
+        self.disabled
+    }
+}
