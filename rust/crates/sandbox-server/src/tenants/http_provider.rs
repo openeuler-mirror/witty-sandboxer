@@ -78,3 +78,43 @@ impl HttpTenantProvider {
 
         let response = req.send().map_err(|e| {
             TenantProviderUnavailable(format!("tenant endpoint request failed: {e}"))
+        })?;
+        if response.status().as_u16() == 404 {
+            return Ok(None);
+        }
+        if !response.status().is_success() {
+            return Err(TenantProviderUnavailable(format!(
+                "tenant endpoint returned status {}",
+                response.status()
+            )));
+        }
+        let remote: Option<RemoteTenant> = response.json().map_err(|e| {
+            TenantProviderUnavailable(format!("tenant endpoint returned invalid body: {e}"))
+        })?;
+        Ok(remote.map(|r| TenantEntry::new(r.name, r.namespace, vec![api_key.to_string()])))
+    }
+}
+
+impl TenantProvider for HttpTenantProvider {
+    fn lookup(&self, api_key: &str) -> Result<Option<TenantEntry>, TenantProviderUnavailable> {
+        if let Ok(cache) = self.cache.read() {
+            if let Some(entry) = cache.get(api_key) {
+                if entry.fetched_at.elapsed() < Duration::from_secs(self.config.max_stale_seconds) {
+                    return Ok(entry.tenant.clone());
+                }
+            }
+        }
+
+        match self.fetch(api_key) {
+            Ok(tenant) => {
+                if let Ok(mut cache) = self.cache.write() {
+                    cache.insert(
+                        api_key.to_string(),
+                        CacheEntry {
+                            tenant: tenant.clone(),
+                            fetched_at: Instant::now(),
+                        },
+                    );
+                }
+                Ok(tenant)
+            }
