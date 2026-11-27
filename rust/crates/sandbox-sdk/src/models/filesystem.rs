@@ -123,3 +123,44 @@ impl SetPermissionEntry {
         }
         Ok(())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentReplaceEntry {
+    pub path: String,
+    pub old_content: String,
+    pub new_content: String,
+}
+
+impl ContentReplaceEntry {
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.path.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Path cannot be blank"));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ContentReplaceResult {
+    pub path: String,
+    pub replaced_count: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SearchEntry {
+    pub path: String,
+    pub pattern: String,
+}
+
+impl SearchEntry {
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.path.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Path cannot be blank"));
+        }
+        if self.pattern.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Pattern cannot be blank"));
+        }
+        Ok(())
+    }
+}
