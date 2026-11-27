@@ -39,3 +39,44 @@ pub fn is_safe_command(parts: &[String], tables: &RuleTables) -> (bool, String) 
                 .iter()
                 .any(|d| d.ends_with('=') && arg.starts_with(d.as_str()))
             {
+                denied = true;
+                break;
+            }
+            // 前缀匹配（-o 匹配 -ofile.txt）。
+            if deny_prefixes
+                .iter()
+                .any(|p| arg.starts_with(p.as_str()) && arg.chars().count() > p.chars().count())
+            {
+                denied = true;
+                break;
+            }
+        }
+        if denied {
+            return (false, String::new());
+        }
+        let reason = rule
+            .reason
+            .clone()
+            .unwrap_or_else(|| format!("条件安全: {cmd}"));
+        return (true, reason);
+    }
+
+    // 3. git 特殊处理：非危险 / 非网络子命令视为安全。
+    if cmd == "git" {
+        let subcmd = args.iter().find(|arg| !arg.starts_with('-'));
+        let dangerous_subcmds = ["clean"];
+        let network_subcmds = ["clone", "fetch", "pull", "push"];
+        return match subcmd {
+            None => (true, "安全 git 操作: git ".to_string()),
+            Some(subcmd) => {
+                if !dangerous_subcmds.contains(&subcmd.as_str())
+                    && !network_subcmds.contains(&subcmd.as_str())
+                {
+                    (true, format!("安全 git 操作: git {subcmd}"))
+                } else {
+                    (false, String::new())
+                }
+            }
+        };
+    }
+
