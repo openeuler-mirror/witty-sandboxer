@@ -48,3 +48,53 @@ impl SandboxSync {
     }
 
     pub fn origin(&self) -> &str {
+        self.inner.origin()
+    }
+
+    pub fn is_template_origin(&self) -> bool {
+        self.inner.is_template_origin()
+    }
+
+    pub fn connection_config(&self) -> &ConnectionConfig {
+        self.inner.connection_config()
+    }
+
+    // ------------------------------------------------------------------
+    // Constructors
+    // ------------------------------------------------------------------
+
+    /// Create a sandbox and return a ready-to-use blocking handle.
+    pub fn create(options: SandboxCreateOptions) -> Result<Self> {
+        block_on(Sandbox::create(options)).map(Self::from_async)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_from_template(
+        template_id: &str,
+        timeout: Duration,
+        ready_timeout: Duration,
+        metadata: Option<HashMap<String, String>>,
+        network_policy: Option<NetworkPolicy>,
+        extensions: Option<HashMap<String, String>>,
+        connection_config: Option<ConnectionConfig>,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Self> {
+        block_on(Sandbox::create_from_template(
+            template_id,
+            timeout,
+            ready_timeout,
+            metadata,
+            network_policy,
+            extensions,
+            connection_config,
+            health_check_polling_interval,
+            skip_health_check,
+        ))
+        .map(Self::from_async)
+    }
+
+    pub fn connect(
+        sandbox_id: &str,
+        connection_config: Option<ConnectionConfig>,
+        ready_timeout: Duration,
