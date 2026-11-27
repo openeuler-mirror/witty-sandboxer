@@ -64,3 +64,69 @@ impl SandboxImageSpec {
     pub fn validate(&self) -> Result<(), InvalidArgumentException> {
         if self.image.trim().is_empty() {
             return Err(InvalidArgumentException::new("Image cannot be blank"));
+        }
+        Ok(())
+    }
+}
+
+impl From<&str> for SandboxImageSpec {
+    fn from(value: &str) -> Self {
+        Self::new(value)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlatformOs {
+    Linux,
+    Windows,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlatformArch {
+    Amd64,
+    Arm64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlatformSpec {
+    pub os: PlatformOs,
+    pub arch: PlatformArch,
+}
+
+// --------------------------------------------------------------------------
+// Network policy / credential vault
+// --------------------------------------------------------------------------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RuleAction {
+    Allow,
+    Deny,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetworkRule {
+    pub action: RuleAction,
+    pub target: String,
+}
+
+impl NetworkRule {
+    pub fn new(action: RuleAction, target: impl Into<String>) -> Self {
+        Self {
+            action,
+            target: target.into(),
+        }
+    }
+
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.target.trim().is_empty() {
+            return Err(InvalidArgumentException::new(
+                "Network rule target cannot be blank",
+            ));
+        }
+        Ok(())
+    }
+}
+
