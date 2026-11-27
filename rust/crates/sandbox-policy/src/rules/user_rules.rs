@@ -354,3 +354,62 @@ fn clean_rule(
         .collect();
     if primary == "command" {
         if present != ["command"] {
+            warn(&format!("{where_} 只能使用 command 作为主键，已忽略"));
+            return None;
+        }
+    } else if present.len() != 1 {
+        warn(&format!(
+            "{where_} 必须且只能有一个主键 command / command_prefix / pattern，已忽略"
+        ));
+        return None;
+    }
+
+    let kind = present[0];
+    let identity = mapping
+        .get(Value::String(kind.to_string()))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let identity = match identity {
+        Some(identity) => identity.to_string(),
+        None => {
+            warn(&format!("{where_}.{kind} 必须是非空字符串，已忽略"));
+            return None;
+        }
+    };
+
+    // 冲突检查（内置规则优先）。
+    match kind {
+        "pattern" => {
+            if reserved.patterns.contains(&identity) {
+                warn(&format!("忽略 {where_}：pattern 与内置规则冲突"));
+                return None;
+            }
+        }
+        "command_prefix" => {
+            if reserved.prefix_conflicts(&identity) {
+                warn(&format!(
+                    "忽略 {where_}：command_prefix {identity:?} 与内置规则冲突"
+                ));
+                return None;
+            }
+        }
+        _ => {
+            if reserved.name_conflicts(&identity) {
+                warn(&format!("忽略 {where_}：command {identity:?} 与内置规则冲突"));
+                return None;
+            }
+        }
+    }
+
+    let mut cleaned = Rule::default();
+    match kind {
+        "pattern" => {
+            cleaned.pattern = Some(identity.clone());
+        }
+        "command_prefix" => {
+            cleaned.command_prefix = Some(identity.clone());
+        }
+        _ => {
+            cleaned.command = Some(identity.clone());
+        }
