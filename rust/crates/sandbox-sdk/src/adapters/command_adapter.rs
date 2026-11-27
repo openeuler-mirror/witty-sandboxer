@@ -208,3 +208,55 @@ impl Commands for CommandsAdapter {
             Some(body),
         )
         .await?;
+        let response = ensure_success(response).await?;
+        let value: serde_json::Value = parse_json(response).await?;
+        value
+            .get("sessionId")
+            .and_then(|id| id.as_str())
+            .map(|id| id.to_string())
+            .ok_or_else(|| SandboxException::new("session response missing sessionId"))
+    }
+
+    async fn run_in_session(
+        &self,
+        session_id: &str,
+        command: &str,
+        working_directory: Option<&str>,
+        timeout: Option<Duration>,
+        handlers: Option<ExecutionHandlers>,
+    ) -> Result<Execution> {
+        let client = require_client(&self.config)?;
+        let mut body = serde_json::json!({ "command": command });
+        if let Some(dir) = working_directory {
+            body["workingDirectory"] = serde_json::json!(dir);
+        }
+        if let Some(timeout) = timeout {
+            body["timeout"] = serde_json::json!(timeout.as_secs());
+        }
+        let response = send_request(
+            &client,
+            Method::POST,
+            self.url(&format!("/session/{session_id}/run")),
+            &self.config.retry_policy,
+            self.headers(),
+            Some(body),
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        self.consume_stream(response, handlers).await
+    }
+
+    async fn delete_session(&self, session_id: &str) -> Result<()> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            Method::DELETE,
+            self.url(&format!("/session/{session_id}")),
+            &self.config.retry_policy,
+            self.headers(),
+            None,
+        )
+        .await?;
+        ensure_success(response).await.map(|_| ())
+    }
+}
