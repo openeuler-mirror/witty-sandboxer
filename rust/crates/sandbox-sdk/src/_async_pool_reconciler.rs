@@ -56,3 +56,31 @@ async fn shrink_excess_idle<S: AsyncPoolStateStore>(
 }
 
 /// Start a background reconcile loop (caller owns the task handle).
+pub async fn run_reconcile_loop<S: AsyncPoolStateStore + 'static>(
+    store: std::sync::Arc<S>,
+    config: PoolConfig,
+    owner_id: String,
+    on_discard_sandbox: std::sync::Arc<dyn Fn(&str) + Send + Sync>,
+    mut stop: tokio::sync::watch::Receiver<bool>,
+) {
+    let mut state = ReconcileState::default();
+    let interval = config.reconcile_interval.max(Duration::from_millis(100));
+    loop {
+        tokio::select! {
+            changed = stop.changed() => {
+                if changed.is_err() || *stop.borrow() {
+                    break;
+                }
+            }
+            _ = tokio::time::sleep(interval) => {
+                run_async_reconcile_tick(
+                    store.as_ref(),
+                    &config,
+                    &owner_id,
+                    &mut state,
+                    on_discard_sandbox.as_ref(),
+                ).await;
+            }
+        }
+    }
+}
