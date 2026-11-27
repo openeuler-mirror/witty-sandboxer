@@ -98,3 +98,53 @@ impl SandboxSync {
         sandbox_id: &str,
         connection_config: Option<ConnectionConfig>,
         ready_timeout: Duration,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Self> {
+        block_on(Sandbox::connect(
+            sandbox_id,
+            connection_config,
+            ready_timeout,
+            health_check_polling_interval,
+            skip_health_check,
+        ))
+        .map(Self::from_async)
+    }
+
+    pub fn resume(
+        sandbox_id: &str,
+        connection_config: Option<ConnectionConfig>,
+        ready_timeout: Duration,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Self> {
+        block_on(Sandbox::resume(
+            sandbox_id,
+            connection_config,
+            ready_timeout,
+            health_check_polling_interval,
+            skip_health_check,
+        ))
+        .map(Self::from_async)
+    }
+
+    // ------------------------------------------------------------------
+    // Service accessors
+    // ------------------------------------------------------------------
+
+    pub fn files(&self) -> Result<Arc<dyn Filesystem>> {
+        block_on(self.inner.files())
+    }
+
+    pub fn commands(&self) -> Result<Arc<dyn Commands>> {
+        block_on(self.inner.commands())
+    }
+
+    pub fn metrics(&self) -> Result<Arc<dyn Metrics>> {
+        block_on(self.inner.metrics())
+    }
+
+    pub fn isolation(&self) -> Result<Arc<dyn IsolationService>> {
+        block_on(self.inner.isolation())
+    }
+
