@@ -82,3 +82,44 @@ impl DirectoryListEntry {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MoveEntry {
     #[serde(rename = "source")]
+    pub src: String,
+    #[serde(rename = "destination")]
+    pub dest: String,
+}
+
+impl MoveEntry {
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.src.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Source path cannot be blank"));
+        }
+        if self.dest.trim().is_empty() {
+            return Err(InvalidArgumentException::new(
+                "Destination path cannot be blank",
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetPermissionEntry {
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default = "default_mode")]
+    pub mode: u32,
+}
+
+fn default_mode() -> u32 {
+    0o755
+}
+
+impl SetPermissionEntry {
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.path.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Path cannot be blank"));
+        }
+        Ok(())
+    }
