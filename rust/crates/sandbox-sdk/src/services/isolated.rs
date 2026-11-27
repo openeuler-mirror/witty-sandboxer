@@ -62,3 +62,35 @@ pub struct RunOnceParams {
 pub trait IsolationService: Send + Sync {
     async fn create(&self, request: CreateIsolatedSessionRequest) -> Result<Arc<dyn IsolationSession>>;
 
+    async fn attach(&self, session_id: &str) -> Result<Arc<dyn IsolationSession>>;
+
+    async fn capabilities(&self) -> Result<IsolatedCapabilities>;
+
+    async fn list(&self) -> Result<Vec<IsolatedSessionSummary>>;
+
+    /// Create a session, run `code`, then delete the session (auto-cleanup).
+    async fn run_once(&self, code: &str, params: RunOnceParams) -> Result<Execution> {
+        let request = CreateIsolatedSessionRequest {
+            workspace: IsolatedWorkspaceSpec {
+                path: params.workspace,
+                mode: params.workspace_mode,
+            },
+            profile: params.profile,
+            extra_writable: None,
+            binds: params.binds,
+            share_net: params.share_net,
+            env_passthrough: None,
+            uid: None,
+            gid: None,
+            uid_mode: None,
+            idle_timeout_seconds: None,
+        };
+        let session = self.create(request).await?;
+        let session_id = session.session_id().to_string();
+        let result = session.run(code, params.opts, params.handlers).await;
+        if let Err(err) = session.delete().await {
+            tracing::warn!("failed to delete isolated session {session_id}: {err}");
+        }
+        result
+    }
+}
