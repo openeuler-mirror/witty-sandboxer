@@ -92,3 +92,50 @@ pub trait SandboxesSync: Send + Sync {
 
     fn delete_template(&self, template_id: &str) -> Result<()>;
 
+    fn invalidate_endpoint_cache(&self, sandbox_id: &str);
+}
+
+/// Blocking adapter over any async [`Sandboxes`] implementation.
+pub struct BlockingSandboxes {
+    inner: Arc<dyn Sandboxes>,
+}
+
+impl BlockingSandboxes {
+    pub fn new(inner: Arc<dyn Sandboxes>) -> Self {
+        Self { inner }
+    }
+
+    pub fn inner(&self) -> &Arc<dyn Sandboxes> {
+        &self.inner
+    }
+}
+
+impl SandboxesSync for BlockingSandboxes {
+    fn create_sandbox(&self, params: CreateSandboxParams) -> Result<SandboxCreateResponse> {
+        block_on(self.inner.create_sandbox(params))
+    }
+
+    fn create_sandbox_from_template(
+        &self,
+        template_id: &str,
+        timeout: Duration,
+        metadata: Option<HashMap<String, String>>,
+        network_policy: Option<NetworkPolicy>,
+        extensions: Option<HashMap<String, String>>,
+    ) -> Result<SandboxCreateResponse> {
+        block_on(self.inner.create_sandbox_from_template(
+            template_id,
+            timeout,
+            metadata,
+            network_policy,
+            extensions,
+        ))
+    }
+
+    fn get_sandbox_info(&self, sandbox_id: &str) -> Result<SandboxInfo> {
+        block_on(self.inner.get_sandbox_info(sandbox_id))
+    }
+
+    fn list_sandboxes(&self, filter: SandboxFilter) -> Result<PagedSandboxInfos> {
+        block_on(self.inner.list_sandboxes(filter))
+    }
