@@ -36,3 +36,40 @@ pub struct Rule {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flags: Option<Vec<String>>,
     /// 子命令匹配（第一个非 flag 参数）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcommands: Option<Vec<String>>,
+    /// 位置参数在此列表中（含子路径）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_in: Option<Vec<String>>,
+    /// 参数含这些子串（OR 逻辑，带空格模式为 AND）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub args_contain: Option<Vec<String>>,
+    /// 条件安全：命中即不视为 safe 的精确参数。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny_args: Option<Vec<String>>,
+    /// 条件安全：命中即不视为 safe 的参数前缀。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deny_arg_prefixes: Option<Vec<String>>,
+    /// 命中原因（人类可读）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// 额外授权（permissions 段专用）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grant: Option<Grant>,
+}
+
+/// 额外授权（`grant` 字段）。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Grant {
+    /// 授予网络权限（只能为 true）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<bool>,
+    /// 授予额外可写路径。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_paths: Option<Vec<String>>,
+}
+
+/// 全量规则表（内置 + 用户扩展合并后）。
+#[derive(Debug, Clone)]
+pub struct RuleTables {
+    /// 毁灭性命令 - 直接 DENY。
