@@ -183,3 +183,49 @@ impl std::fmt::Debug for RetryPolicy {
 impl RetryPolicy {
     /// Never retry (fast-fail).
     pub fn disabled() -> Self {
+        Self {
+            max_retries: 0,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the retry wrapper must be installed.
+    pub fn wraps_transport(&self) -> bool {
+        self.max_retries > 0
+            || self.per_attempt_timeout.is_some()
+            || self.overall_deadline.is_some()
+            || self.on_retry.is_some()
+    }
+
+    pub fn retryable_statuses_for(&self, method: &str) -> &HashSet<u16> {
+        if is_idempotent_method(method) {
+            &self.retryable_status_codes_idempotent
+        } else {
+            &self.retryable_status_codes_non_idempotent
+        }
+    }
+
+    /// Validate numeric invariants, mirroring `__post_init__`.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.initial_backoff.as_secs_f64() < 0.0 {
+            return Err("initial_backoff must be >= 0".into());
+        }
+        if self.backoff_multiplier < 1.0 {
+            return Err(format!(
+                "backoff_multiplier must be >= 1.0, got {}",
+                self.backoff_multiplier
+            ));
+        }
+        if let Some(t) = self.per_attempt_timeout {
+            if t.is_zero() {
+                return Err("per_attempt_timeout must be > 0 when set".into());
+            }
+        }
+        if let Some(t) = self.overall_deadline {
+            if t.is_zero() {
+                return Err("overall_deadline must be > 0 when set".into());
+            }
+        }
+        Ok(())
+    }
+}
