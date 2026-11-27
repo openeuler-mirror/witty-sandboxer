@@ -250,3 +250,66 @@ impl CreateSandboxRequest {
                 present.push("env");
             }
             if self.resource_limits.is_some() {
+                present.push("resourceLimits");
+            }
+            if self.resource_requests.is_some() {
+                present.push("resourceRequests");
+            }
+            if self.volumes.is_some() {
+                present.push("volumes");
+            }
+            if self.platform.is_some() {
+                present.push("platform");
+            }
+            if self.credential_proxy.is_some() {
+                present.push("credentialProxy");
+            }
+            if self.secure_access {
+                present.push("secureAccess");
+            }
+            if self.lifecycle.is_some() {
+                present.push("lifecycle");
+            }
+            if !present.is_empty() {
+                present.sort();
+                return Err(format!(
+                    "templateId cannot be combined with: {}; the workload shape is fixed by \
+                     the template's golden image.",
+                    present.join(", ")
+                ));
+            }
+            if self.timeout.is_none() {
+                return Err("timeout is required when templateId is provided.".into());
+            }
+            return Ok(());
+        }
+
+        let has_pool_ref = self
+            .extensions
+            .as_ref()
+            .and_then(|e| e.get("poolRef"))
+            .map(|v| !v.trim().is_empty())
+            .unwrap_or(false);
+        if has_pool_ref {
+            if self.lifecycle.is_some() {
+                return Err("lifecycle cannot be used together with poolRef.".into());
+            }
+            if !self.snapshot_id.as_deref().unwrap_or("").trim().is_empty() {
+                return Err("snapshotId cannot be used together with poolRef.".into());
+            }
+            return Ok(());
+        }
+
+        if self
+            .credential_proxy
+            .as_ref()
+            .map(|c| c.enabled)
+            .unwrap_or(false)
+            && self.network_policy.is_none()
+        {
+            return Err("credentialProxy.enabled requires networkPolicy.".into());
+        }
+
+        let has_image = self
+            .image
+            .as_ref()
