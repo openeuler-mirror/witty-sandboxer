@@ -163,3 +163,57 @@ impl PoolStateStore for RedisPoolStateStore {
             &self.pool_key(pool_name, "meta"),
             "idle_ttl_ms",
             &idle_ttl.as_millis().to_string(),
+        );
+    }
+
+    fn get_destroy_state(&self, pool_name: &str) -> PoolDestroyState {
+        match self
+            .redis
+            .hgetall(&self.pool_key(pool_name, "destroy"))
+            .get("state")
+            .map(String::as_str)
+        {
+            Some("destroying") => PoolDestroyState::Destroying,
+            Some("destroyed") => PoolDestroyState::Destroyed,
+            _ => PoolDestroyState::Active,
+        }
+    }
+
+    fn begin_destroy(&self, pool_name: &str, owner_id: &str) {
+        self.redis.hset(
+            &self.pool_key(pool_name, "destroy"),
+            "state",
+            "destroying",
+        );
+        self.redis.hset(
+            &self.pool_key(pool_name, "destroy"),
+            "owner",
+            owner_id,
+        );
+    }
+
+    fn clear_pool_state(&self, pool_name: &str) {
+        self.redis.del(&[
+            self.pool_key(pool_name, "idle"),
+            self.pool_key(pool_name, "primary"),
+        ]);
+    }
+
+    fn mark_destroyed(&self, pool_name: &str, owner_id: &str, state: PoolDestroyState) {
+        let destroy_key = self.pool_key(pool_name, "destroy");
+        let owner = self.redis.hgetall(&destroy_key).get("owner").cloned();
+        if owner.as_deref() == Some(owner_id) {
+            let value = match state {
+                PoolDestroyState::Destroyed => "destroyed",
+                _ => "destroying",
+            };
+            self.redis.hset(&destroy_key, "state", value);
+        }
+    }
+}
+
+/// Keep `pexpire` available for the future Lua port.
+#[allow(dead_code)]
+fn _touch(redis: &dyn RedisClient, key: &str, ttl: Duration) {
+    redis.pexpire(key, ttl.as_millis() as i64);
+}
