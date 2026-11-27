@@ -60,3 +60,65 @@ pub enum SandboxCommand {
     Endpoint(EndpointArgs),
     /// Check sandbox health.
     Health(GetArgs),
+    /// Show sandbox metrics.
+    Metrics(GetArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CreateArgs {
+    #[arg(short = 'i', long)]
+    pub image: Option<String>,
+    #[arg(long)]
+    pub snapshot: Option<String>,
+    #[arg(short = 't', long)]
+    pub timeout: Option<String>,
+    #[arg(short = 'e', long = "env")]
+    pub envs: Vec<String>,
+    #[arg(short = 'm', long = "metadata")]
+    pub metadata: Vec<String>,
+    #[arg(long = "extension")]
+    pub extensions: Vec<String>,
+    #[arg(long = "resource")]
+    pub resources: Vec<String>,
+    #[arg(long = "ready-timeout")]
+    pub ready_timeout: Option<String>,
+    #[arg(long = "skip-health-check", default_value_t = false)]
+    pub skip_health_check: bool,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    #[arg(short = 's', long = "state")]
+    pub states: Vec<String>,
+    #[arg(short = 'm', long = "metadata")]
+    pub metadata: Vec<String>,
+    #[arg(long)]
+    pub page: Option<i64>,
+    #[arg(long = "page-size")]
+    pub page_size: Option<i64>,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct GetArgs {
+    pub sandbox_id: String,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct KillArgs {
+    #[arg(required = true)]
+    pub sandbox_ids: Vec<String>,
+    #[arg(short = 'o', long = "output")]
+    pub output: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct ResumeArgs {
+    pub sandbox_id: String,
+    #[arg(long = "skip-health-check", default_value_t = false)]
+    pub skip_health_check: bool,
