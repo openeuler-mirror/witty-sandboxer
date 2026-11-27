@@ -121,3 +121,43 @@ impl CredentialVault for NetworkPolicyAdapter {
 
     async fn list_bindings(&self) -> Result<CredentialBindingListResponse> {
         decode(
+            self.request(Method::GET, "credential-vault/bindings", None)
+                .await?,
+        )
+    }
+
+    async fn get_binding(&self, name: &str) -> Result<CredentialBindingMetadata> {
+        decode(
+            self.request(
+                Method::GET,
+                &format!("credential-vault/bindings/{}", quote_path_segment(name)),
+                None,
+            )
+            .await?,
+        )
+    }
+}
+
+#[async_trait]
+impl Egress for NetworkPolicyAdapter {
+    async fn get_policy(&self) -> Result<NetworkPolicy> {
+        decode(self.request(Method::GET, "networkpolicy", None).await?)
+    }
+
+    async fn patch_rules(&self, rules: Vec<NetworkRule>) -> Result<()> {
+        let body = serde_json::json!({ "rules": rules });
+        self.request(Method::PATCH, "networkpolicy", Some(body)).await?;
+        Ok(())
+    }
+
+    async fn delete_rules(&self, targets: Vec<String>) -> Result<()> {
+        let body = serde_json::json!({ "targets": targets });
+        self.request(Method::DELETE, "networkpolicy", Some(body)).await?;
+        Ok(())
+    }
+}
+
+/// Headers used by the control-plane variant (kept for parity with Python).
+pub(crate) fn control_plane_headers(config: &ConnectionConfig) -> HashMap<String, String> {
+    bearer_headers(config)
+}
