@@ -80,3 +80,44 @@ impl crate::services::egress::CredentialVault for EgressAdapter {
             .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
     }
 
+    async fn patch(
+        &self,
+        expected_revision: Option<i64>,
+        credentials: Option<CredentialMutationSet>,
+        bindings: Option<CredentialBindingMutationSet>,
+    ) -> Result<CredentialVaultState> {
+        let body = serde_json::json!({
+            "expectedRevision": expected_revision,
+            "credentials": credentials,
+            "bindings": bindings,
+        });
+        let value = self.request(Method::PATCH, "/credential-vault", Some(body)).await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
+    async fn delete(&self) -> Result<()> {
+        self.request(Method::DELETE, "/credential-vault", None).await?;
+        Ok(())
+    }
+
+    async fn list_credentials(&self) -> Result<CredentialListResponse> {
+        let value = self
+            .request(Method::GET, "/credential-vault/credentials", None)
+            .await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
+    async fn get_credential(&self, name: &str) -> Result<CredentialMetadata> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/credential-vault/credentials/{name}"),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
