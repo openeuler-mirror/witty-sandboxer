@@ -45,3 +45,49 @@ impl RetryCause {
         match status_code {
             408 => Self::Status408,
             425 => Self::Status425,
+            429 => Self::Status429,
+            500 => Self::Status500,
+            502 => Self::Status502,
+            503 => Self::Status503,
+            504 => Self::Status504,
+            _ => Self::StatusOther,
+        }
+    }
+}
+
+/// Payload passed to `on_retry` before each backoff sleep.
+#[derive(Debug, Clone)]
+pub struct RetryEvent {
+    /// 1-based index of the upcoming attempt (retry #1 is `attempt = 2`).
+    pub attempt: u32,
+    pub retries_used: u32,
+    pub method: String,
+    pub url: String,
+    pub cause: RetryCause,
+    pub status_code: Option<u16>,
+    pub backoff: Duration,
+    pub request_id: Option<String>,
+}
+
+pub type RetryHook = std::sync::Arc<dyn Fn(&RetryEvent) + Send + Sync>;
+
+fn default_max_retries() -> u32 {
+    3
+}
+fn default_initial_backoff() -> Duration {
+    Duration::from_millis(500)
+}
+fn default_max_backoff() -> Duration {
+    Duration::from_secs(30)
+}
+fn default_multiplier() -> f64 {
+    2.0
+}
+fn default_idempotent_statuses() -> HashSet<u16> {
+    [429u16, 502, 503].into_iter().collect()
+}
+
+/// Retry configuration (`RetryPolicy`).
+#[derive(Clone, Serialize, Deserialize)]
+pub struct RetryPolicy {
+    #[serde(default = "default_max_retries")]
