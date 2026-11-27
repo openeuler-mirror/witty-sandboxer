@@ -100,3 +100,53 @@ pub fn split_chain(command: &str) -> Option<Vec<String>> {
                     buf.push(chars[i + 1]);
                 }
                 i += 2;
+                continue;
+            }
+            if char == '`' {
+                if frames.is_empty() {
+                    inner_start = Some(i + 1);
+                }
+                backtick = true;
+                backtick_resume = Some('"');
+                quote = None;
+                i += 1;
+                continue;
+            }
+            if char == '$' && i + 1 < n && chars[i + 1] == '(' {
+                let start = i + 2;
+                begin_group!(start, true);
+                i += 2;
+                continue;
+            }
+            if top!() {
+                buf.push(char);
+            }
+            if char == '"' {
+                quote = None;
+            }
+            i += 1;
+            continue;
+        }
+
+        if backtick {
+            if char == '`' {
+                backtick = false;
+                if frames.is_empty() && inner_start.is_some() {
+                    let start = inner_start.unwrap();
+                    let piece: String = chars[start..i].iter().collect();
+                    nested.push(piece.trim().to_string());
+                    inner_start = None;
+                }
+                if let Some(resume) = backtick_resume.take() {
+                    quote = Some(resume);
+                }
+            }
+            i += 1;
+            continue;
+        }
+
+        if char == '\\' && i + 1 < n {
+            if top!() {
+                buf.push('\\');
+                buf.push(chars[i + 1]);
+            }
