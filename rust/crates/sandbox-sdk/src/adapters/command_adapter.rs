@@ -104,3 +104,55 @@ impl CommandsAdapter {
 }
 
 #[async_trait]
+impl Commands for CommandsAdapter {
+    async fn run(
+        &self,
+        command: Command,
+        opts: Option<RunCommandOpts>,
+        handlers: Option<ExecutionHandlers>,
+    ) -> Result<Execution> {
+        if let Some(opts) = &opts {
+            opts.validate()
+                .map_err(|error| SandboxException::from(error))?;
+        }
+        let client = require_client(&self.config)?;
+        let background = opts.as_ref().map(|opts| opts.background).unwrap_or(false);
+        let response = send_request(
+            &client,
+            Method::POST,
+            self.url("/command"),
+            &self.config.retry_policy,
+            self.headers(),
+            Some(Self::payload(&command, opts.as_ref())),
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+
+        if background {
+            let value: serde_json::Value = parse_json(response).await?;
+            let execution_id = value
+                .get("id")
+                .and_then(|id| id.as_str())
+                .map(|id| id.to_string());
+            return Ok(Execution {
+                id: execution_id,
+                ..Execution::default()
+            });
+        }
+        self.consume_stream(response, handlers).await
+    }
+
+    async fn interrupt(&self, execution_id: &str) -> Result<()> {
+        let client = require_client(&self.config)?;
+        let response = send_request(
+            &client,
+            Method::DELETE,
+            self.url(&format!("/command/{execution_id}")),
+            &self.config.retry_policy,
+            self.headers(),
+            None,
+        )
+        .await?;
+        ensure_success(response).await.map(|_| ())
+    }
+
