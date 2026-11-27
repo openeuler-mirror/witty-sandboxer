@@ -61,3 +61,34 @@ fn pool_service() -> &'static Arc<dyn PoolServiceApi> {
 }
 
 pub async fn create_pool(Json(request): Json<CreatePoolRequest>) -> Result<(StatusCode, Json<PoolResponse>), ApiError> {
+    Ok((StatusCode::CREATED, Json(pool_service().create_pool(request)?)))
+}
+
+pub async fn list_pools() -> Result<Json<ListPoolsResponse>, ApiError> {
+    Ok(Json(pool_service().list_pools()?))
+}
+
+pub async fn get_pool(Path(pool_name): Path<String>) -> Result<Json<PoolResponse>, ApiError> {
+    Ok(Json(pool_service().get_pool(&pool_name)?))
+}
+
+pub async fn update_pool(
+    Path(pool_name): Path<String>,
+    Json(request): Json<UpdatePoolRequest>,
+) -> Result<Json<PoolResponse>, ApiError> {
+    Ok(Json(pool_service().update_pool(&pool_name, request)?))
+}
+
+pub async fn delete_pool(Path(pool_name): Path<String>) -> Result<StatusCode, ApiError> {
+    pool_service().delete_pool(&pool_name)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub fn router() -> Router {
+    Router::new()
+        .route("/pools", get(list_pools).post(create_pool))
+        .route(
+            "/pools/:pool_name",
+            get(get_pool).put(update_pool).delete(delete_pool),
+        )
+}
