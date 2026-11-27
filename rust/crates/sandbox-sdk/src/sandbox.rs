@@ -124,3 +124,66 @@ impl Sandbox {
 
     pub fn connection_config(&self) -> &ConnectionConfig {
         &self.config
+    }
+
+    /// `true` when the sandbox was created from an fsb template.
+    pub fn is_template_origin(&self) -> bool {
+        self.origin == SandboxOrigin::TEMPLATE
+    }
+
+    // ------------------------------------------------------------------
+    // Service accessors
+    // ------------------------------------------------------------------
+    //
+    // Python caches services after endpoint resolution. The Rust facade
+    // resolves endpoints on demand; `SandboxesAdapter`'s endpoint cache keeps
+    // the request count identical.
+
+    async fn endpoint(&self, port: u16) -> Result<SandboxEndpoint> {
+        self.sandboxes
+            .get_sandbox_endpoint(&self.sandbox_id, port, self.config.use_server_proxy)
+            .await
+    }
+
+    pub async fn files(&self) -> Result<Arc<dyn Filesystem>> {
+        Ok(self
+            .factory
+            .create_filesystem_service(self.endpoint(DEFAULT_EXECD_PORT).await?))
+    }
+
+    pub async fn commands(&self) -> Result<Arc<dyn Commands>> {
+        Ok(self
+            .factory
+            .create_command_service(self.endpoint(DEFAULT_EXECD_PORT).await?))
+    }
+
+    pub async fn metrics(&self) -> Result<Arc<dyn Metrics>> {
+        Ok(self
+            .factory
+            .create_metrics_service(self.endpoint(DEFAULT_EXECD_PORT).await?))
+    }
+
+    pub async fn isolation(&self) -> Result<Arc<dyn IsolationService>> {
+        Ok(self
+            .factory
+            .create_isolated_session_service(self.endpoint(DEFAULT_EXECD_PORT).await?))
+    }
+
+    pub fn diagnostics(&self) -> Arc<dyn Diagnostics> {
+        self.factory.create_diagnostics_service()
+    }
+
+    /// Egress policy service. Template-origin sandboxes use the lifecycle
+    /// control plane; otherwise the sandbox-side egress sidecar is used.
+    pub async fn egress(&self) -> Result<Arc<dyn Egress>> {
+        if self.is_template_origin() {
+            return Ok(self
+                .factory
+                .create_network_policy_service(self.sandbox_id.clone()));
+        }
+        Ok(self
+            .factory
+            .create_egress_service(self.endpoint(DEFAULT_EGRESS_PORT).await?))
+    }
+
+    pub async fn credential_vault(&self) -> Result<Arc<dyn Egress>> {
