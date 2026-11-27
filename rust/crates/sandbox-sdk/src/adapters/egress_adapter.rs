@@ -39,3 +39,44 @@ impl EgressAdapter {
     async fn request(
         &self,
         method: Method,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value> {
+        let client = require_client(&self.config)?;
+        let headers: HashMap<String, String> = self.endpoint.build_request_headers(&self.config);
+        let response = send_request(
+            &client,
+            method,
+            self.url(path),
+            &self.config.retry_policy,
+            headers,
+            body,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        if response.status() == reqwest::StatusCode::NO_CONTENT {
+            return Ok(serde_json::Value::Null);
+        }
+        parse_json(response).await
+    }
+}
+
+#[async_trait]
+impl crate::services::egress::CredentialVault for EgressAdapter {
+    async fn create(
+        &self,
+        credentials: Vec<Credential>,
+        bindings: Vec<CredentialBinding>,
+    ) -> Result<CredentialVaultState> {
+        let body = serde_json::json!({ "credentials": credentials, "bindings": bindings });
+        let value = self.request(Method::POST, "/credential-vault", Some(body)).await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
+    async fn get(&self) -> Result<CredentialVaultState> {
+        let value = self.request(Method::GET, "/credential-vault", None).await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
