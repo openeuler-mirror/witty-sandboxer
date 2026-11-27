@@ -24,3 +24,29 @@ pub struct NetworkPermission {
 /// 文件系统授权（额外读写路径）。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct FileSystemPermission {
+    /// 额外可写路径。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write: Vec<String>,
+    /// 额外可读路径。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub read: Vec<String>,
+}
+
+/// 四层分类结果（对应 Python `classify()` 返回的 dict）。
+#[derive(Debug, Clone, Serialize)]
+pub struct Classification {
+    /// destructive / dangerous / safe / default。
+    pub decision: String,
+    /// 命中原因。
+    pub reason: String,
+    /// 原始命令。
+    pub command: String,
+    /// 额外权限（仅 default 分类可能非空；None 序列化为 null）。
+    pub additional_permissions: Option<AdditionalPermissions>,
+}
+
+/// 打包分类结果（对应 `_pack`）。
+pub fn pack(
+    decision: &str,
+    reason: impl Into<String>,
+    command: &str,
