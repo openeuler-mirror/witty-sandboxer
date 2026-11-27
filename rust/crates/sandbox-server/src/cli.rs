@@ -57,3 +57,62 @@ pub enum Command {
     #[command(name = "migrate-snapshots")]
     MigrateSnapshots {
         /// Source SQLite database path.
+        #[arg(long = "from", default_value_os_t = default_sqlite_snapshot_path())]
+        sqlite_path: PathBuf,
+        /// Target PostgreSQL connection string.
+        #[arg(long = "to")]
+        postgresql_dsn: String,
+        /// Report what would be migrated without writing to PostgreSQL.
+        #[arg(long = "dry-run")]
+        dry_run: bool,
+    },
+}
+
+/// Default config path (`DEFAULT_CONFIG_PATH`).
+pub fn default_config_path() -> PathBuf {
+    resolve_config_path(None)
+}
+
+/// Default SQLite snapshot database path (`DEFAULT_SQLITE_SNAPSHOT_PATH`).
+pub fn default_sqlite_snapshot_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+    if DEFAULT_SQLITE_SNAPSHOT_PATH.starts_with("~/") {
+        PathBuf::from(home).join(&DEFAULT_SQLITE_SNAPSHOT_PATH[2..])
+    } else {
+        PathBuf::from(DEFAULT_SQLITE_SNAPSHOT_PATH)
+    }
+}
+
+/// Copy a packaged example config template to the target path
+/// (`copy_example_config`).
+pub fn copy_example_config(
+    destination: Option<&Path>,
+    force: bool,
+    kind: &str,
+) -> Result<PathBuf, String> {
+    let filename = EXAMPLE_FILE_MAP
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, f)| *f)
+        .ok_or_else(|| {
+            let supported = EXAMPLE_FILE_MAP
+                .iter()
+                .map(|(k, _)| *k)
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Unsupported example kind '{kind}'. Choices: {supported}")
+        })?;
+
+    let dest_path = destination
+        .map(Path::to_path_buf)
+        .unwrap_or_else(default_config_path);
+    if let Some(parent) = dest_path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    if dest_path.exists() && !force {
+        return Err(format!(
+            "Config file already exists at {}. Use --force to overwrite.",
+            dest_path.display()
+        ));
+    }
+
