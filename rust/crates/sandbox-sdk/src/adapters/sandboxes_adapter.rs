@@ -116,3 +116,62 @@ impl SandboxesAdapter {
             body.insert("snapshotId".into(), serde_json::json!(snapshot_id));
         }
         if let Some(proxy) = &params.credential_proxy {
+            body.insert("credentialProxy".into(), serde_json::json!(proxy));
+        }
+        if let Some(requests) = &params.resource_requests {
+            body.insert("resourceRequests".into(), serde_json::json!(requests));
+        }
+        if let Some(lifecycle) = &params.lifecycle {
+            body.insert("lifecycle".into(), serde_json::json!(lifecycle));
+        }
+        Ok(serde_json::Value::Object(body))
+    }
+
+    async fn fetch_endpoint(
+        &self,
+        sandbox_id: &str,
+        port: u16,
+        use_server_proxy: bool,
+        expires: Option<i64>,
+    ) -> Result<SandboxEndpoint> {
+        let mut suffix = format!(
+            "/sandboxes/{}/endpoints/{}?use_server_proxy={}",
+            quote_path_segment(sandbox_id),
+            port,
+            use_server_proxy
+        );
+        if let Some(expires) = expires {
+            suffix.push_str(&format!("&expires={expires}"));
+        }
+        let value = self.request(Method::GET, &suffix, None).await?;
+        let mut endpoint: SandboxEndpoint = serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid endpoint: {error}")))?;
+        if endpoint.origin.is_none() {
+            endpoint.origin = Some(crate::models::sandboxes::SandboxOrigin::UNKNOWN.to_string());
+        }
+        Ok(endpoint)
+    }
+}
+
+#[async_trait]
+impl Sandboxes for SandboxesAdapter {
+    async fn create_sandbox(&self, params: CreateSandboxParams) -> Result<SandboxCreateResponse> {
+        let body = self.create_body(&params).await?;
+        let value = self.request(Method::POST, "/sandboxes", Some(body)).await?;
+        serde_json::from_value(value)
+            .map_err(|error| SandboxException::new(format!("invalid create response: {error}")))
+    }
+
+    async fn create_sandbox_from_template(
+        &self,
+        template_id: &str,
+        timeout: Duration,
+        metadata: Option<HashMap<String, String>>,
+        network_policy: Option<NetworkPolicy>,
+        extensions: Option<HashMap<String, String>>,
+    ) -> Result<SandboxCreateResponse> {
+        let mut body = serde_json::Map::new();
+        body.insert("templateId".into(), serde_json::json!(template_id));
+        body.insert("timeout".into(), serde_json::json!(timeout.as_secs()));
+        if let Some(metadata) = metadata {
+            body.insert("metadata".into(), serde_json::json!(metadata));
