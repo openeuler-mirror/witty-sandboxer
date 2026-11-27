@@ -100,3 +100,53 @@ impl IsolatedClient {
         }
         Ok(dispatcher.execution)
     }
+}
+
+/// Handle to one isolated bash session.
+pub struct IsolatedSessionImpl {
+    client: Arc<IsolatedClient>,
+    info: IsolatedSessionInfo,
+    files: Arc<dyn Filesystem>,
+}
+
+impl IsolatedSessionImpl {
+    fn new(client: Arc<IsolatedClient>, info: IsolatedSessionInfo) -> Self {
+        let files = build_isolated_filesystem(
+            client.config.clone(),
+            client.endpoint.clone(),
+            &info.session_id,
+        );
+        Self {
+            client,
+            info,
+            files,
+        }
+    }
+
+    fn session_path(&self, suffix: &str) -> String {
+        format!(
+            "/isolated/sessions/{}{suffix}",
+            quote_path_segment(&self.info.session_id)
+        )
+    }
+
+    fn run_body(code: &str, opts: Option<&IsolatedRunOpts>) -> serde_json::Value {
+        let mut body = serde_json::json!({ "code": code });
+        if let Some(opts) = opts {
+            if let Some(envs) = &opts.envs {
+                body["envs"] = serde_json::json!(envs);
+            }
+            if let Some(timeout) = opts.timeout_seconds {
+                body["timeout"] = serde_json::json!(timeout);
+            }
+        }
+        body
+    }
+}
+
+#[async_trait]
+impl IsolationSession for IsolatedSessionImpl {
+    fn session_id(&self) -> &str {
+        &self.info.session_id
+    }
+
