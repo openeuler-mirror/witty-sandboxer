@@ -113,3 +113,41 @@ impl SandboxManagerSync {
 
     pub fn create_snapshot(&self, sandbox_id: &str, name: Option<String>) -> Result<SnapshotInfo> {
         block_on(self.inner.create_snapshot(sandbox_id, name))
+    }
+
+    pub fn get_snapshot(&self, snapshot_id: &str) -> Result<SnapshotInfo> {
+        block_on(self.inner.get_snapshot(snapshot_id))
+    }
+
+    pub fn list_snapshots(&self, filter: SnapshotFilter) -> Result<PagedSnapshotInfos> {
+        block_on(self.inner.list_snapshots(filter))
+    }
+
+    pub fn delete_snapshot(&self, snapshot_id: &str) -> Result<()> {
+        block_on(self.inner.delete_snapshot(snapshot_id))
+    }
+
+    pub fn create_template(&self, request: CreateTemplateRequest) -> Result<TemplateInfo> {
+        block_on(self.inner.create_template(request))
+    }
+
+    pub fn get_template(&self, template_id: &str) -> Result<TemplateInfo> {
+        block_on(self.inner.get_template(template_id))
+    }
+
+    pub fn list_templates(&self, filter: TemplateFilter) -> Result<PagedTemplateInfos> {
+        block_on(self.inner.list_templates(filter))
+    }
+
+    pub fn delete_template(&self, template_id: &str) -> Result<()> {
+        block_on(self.inner.delete_template(template_id))
+    }
+
+    pub fn close(&self) -> Result<()> {
+        block_on(self.inner.close())
+    }
+
+    pub fn require_sandbox_id(sandbox_id: &str) -> Result<String> {
+        SandboxManager::require_sandbox_id(sandbox_id)
+    }
+}
