@@ -302,3 +302,63 @@ pub fn permission_rules() -> Vec<Rule> {
         Rule {
             command: Some("npm".to_string()),
             subcommands: Some(
+                ["install", "ci", "update", "audit"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("yarn".to_string()),
+            subcommands: Some(
+                ["install", "add", "upgrade"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("pnpm".to_string()),
+            subcommands: Some(
+                ["install", "add", "update"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("pip".to_string()),
+            subcommands: Some(
+                ["install", "download"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("pip3".to_string()),
+            subcommands: Some(
+                ["install", "download"].iter().map(|s| s.to_string()).collect(),
+            ),
+            grant: Some(Grant {
+                network: Some(true),
+                write_paths: None,
+            }),
+            ..Default::default()
+        },
+        Rule {
+            command: Some("go".to_string()),
+            subcommands: Some(
+                ["get", "mod", "install"].iter().map(|s| s.to_string()).collect(),
+            ),
