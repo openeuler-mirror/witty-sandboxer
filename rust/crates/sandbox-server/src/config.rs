@@ -215,3 +215,57 @@ pub struct SecureAccessConfig {
     #[serde(default)]
     pub active_key: Option<String>,
     #[serde(default)]
+    pub keys: Vec<SecureAccessKey>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SecureAccessKey {
+    #[serde(default)]
+    pub key_id: Option<String>,
+    #[serde(default)]
+    pub key: Option<String>,
+}
+
+/// `[egress]` section.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EgressConfig {
+    #[serde(default)]
+    pub mode: Option<String>,
+    #[serde(default)]
+    pub otlp_endpoint: Option<String>,
+}
+
+/// Top-level application configuration (`AppConfig`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AppConfig {
+    #[serde(default)]
+    pub server: ServerConfig,
+    #[serde(default)]
+    pub runtime: RuntimeConfig,
+    #[serde(default)]
+    pub docker: DockerConfig,
+    #[serde(default)]
+    pub kubernetes: Option<KubernetesRuntimeConfig>,
+    #[serde(default)]
+    pub tenants: Option<TenantsConfig>,
+    #[serde(default)]
+    pub store: StoreConfig,
+    #[serde(default)]
+    pub log: LogConfig,
+    #[serde(default)]
+    pub egress: EgressConfig,
+    #[serde(default)]
+    pub secure_access: SecureAccessConfig,
+}
+
+impl Default for AppConfig {
+    fn default() -> Self {
+        Self {
+            server: ServerConfig::default(),
+            runtime: RuntimeConfig::default(),
+            docker: DockerConfig::default(),
+            kubernetes: None,
+            tenants: None,
+            store: StoreConfig::default(),
+            log: LogConfig::default(),
+            egress: EgressConfig::default(),
