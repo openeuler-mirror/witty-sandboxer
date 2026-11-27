@@ -392,3 +392,68 @@ pub struct Ossfs {
     pub version: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<String>>,
+    #[serde(rename = "accessKeyId", default, skip_serializing_if = "Option::is_none")]
+    pub access_key_id: Option<String>,
+    #[serde(rename = "accessKeySecret", default, skip_serializing_if = "Option::is_none")]
+    pub access_key_secret: Option<String>,
+}
+
+fn default_ossfs_version() -> String {
+    "2.0".into()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Volume {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<Host>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pvc: Option<Pvc>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ossfs: Option<Ossfs>,
+    #[serde(rename = "mountPath")]
+    pub mount_path: String,
+    #[serde(rename = "readOnly", default)]
+    pub read_only: bool,
+    #[serde(rename = "subPath", default, skip_serializing_if = "Option::is_none")]
+    pub sub_path: Option<String>,
+}
+
+impl Volume {
+    /// Exactly one backend (host, pvc, ossfs) must be specified.
+    pub fn validate(&self) -> Result<(), InvalidArgumentException> {
+        if self.name.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Volume name cannot be blank"));
+        }
+        if !self.mount_path.starts_with('/') {
+            return Err(InvalidArgumentException::new(
+                "Mount path must be an absolute path starting with '/'",
+            ));
+        }
+        let count = [self.host.is_some(), self.pvc.is_some(), self.ossfs.is_some()]
+            .iter()
+            .filter(|v| **v)
+            .count();
+        if count != 1 {
+            return Err(InvalidArgumentException::new(
+                "Exactly one backend (host, pvc, ossfs) must be specified",
+            ));
+        }
+        Ok(())
+    }
+}
+
+// --------------------------------------------------------------------------
+// Info / status / pagination
+// --------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxStatus {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_transition_at: Option<DateTime<Utc>>,
+}
