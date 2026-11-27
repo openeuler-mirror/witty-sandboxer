@@ -44,3 +44,49 @@ pub(crate) fn build_headers(headers: &HashMap<String, String>) -> HeaderMap {
         ) {
             map.insert(name, value);
         }
+    }
+    map
+}
+
+/// Send one request through the retry executor.
+///
+/// Mirrors the Python `RetryTransport` behaviour: each attempt is classified,
+/// retries are decided by `RetryPolicy`, and non-2xx responses are returned to
+/// the caller for API-level error mapping.
+pub(crate) async fn send_request(
+    client: &reqwest::Client,
+    method: Method,
+    url: String,
+    policy: &RetryPolicy,
+    headers: HashMap<String, String>,
+    body: Option<serde_json::Value>,
+) -> Result<reqwest::Response> {
+    let method_name = method.as_str().to_string();
+    let replayable = true;
+    let client = client.clone();
+
+    execute(&method_name, &url, policy, replayable, || {
+        let client = client.clone();
+        let url = url.clone();
+        let headers = headers.clone();
+        let body = body.clone();
+        let method = method.clone();
+        async move {
+            let mut request = client.request(method, url).headers(build_headers(&headers));
+            if let Some(payload) = body {
+                request = request.json(&payload);
+            }
+            match request.send().await {
+                Ok(response) => {
+                    let outcome = outcome_for_status(response.status().as_u16());
+                    Attempt::Done {
+                        outcome,
+                        value: Some(response),
+                    }
+                }
+                Err(error) => Attempt::Transport {
+                    outcome: classify_transport_exception(&error),
+                    error,
+                },
+            }
+        }
