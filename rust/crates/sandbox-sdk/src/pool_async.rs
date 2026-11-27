@@ -136,3 +136,49 @@ impl SandboxPoolAsync {
         );
         for _ in 0..attempts.max(1) {
             if let Some(sandbox_id) = self.store.try_take_idle(&self.config.spec.pool_name).await {
+                let config = self.manager.connection_config().clone();
+                return Sandbox::connect(
+                    &sandbox_id,
+                    Some(config),
+                    self.config.spec.acquire_timeout,
+                    Duration::from_millis(200),
+                    true,
+                )
+                .await;
+            }
+            if !policy_falls_through_to_direct_create(policy) {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+        if policy_falls_through_to_direct_create(policy) {
+            return self.create_sandbox().await;
+        }
+        Err(PoolEmptyException::new("pool has no idle sandboxes").into())
+    }
+
+    pub async fn resize(&self, max_idle: usize) -> Result<()> {
+        let mut config = self.config.clone();
+        config.spec.max_idle = max_idle;
+        self.store
+            .set_max_idle(&config.spec.pool_name, max_idle as i64)
+            .await;
+        Ok(())
+    }
+
+    pub async fn release_all_idle(&self) -> Result<u32> {
+        self.release_idle().await
+    }
+
+    pub async fn release_all_idle_parallel(&self, _max_workers: usize) -> Result<u32> {
+        self.release_idle().await
+    }
+
+    async fn release_idle(&self) -> Result<u32> {
+        let pool_name = &self.config.spec.pool_name;
+        let entries = self.store.snapshot_idle_entries(pool_name).await;
+        let mut released = 0;
+        for entry in entries {
+            self.store.remove_idle(pool_name, &entry.sandbox_id).await;
+            if self.manager.kill_sandbox(&entry.sandbox_id).await.is_ok() {
+                released += 1;
+            }
