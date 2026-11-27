@@ -374,3 +374,65 @@ impl Sandbox {
         };
         let startup_source = options
             .image
+            .as_ref()
+            .map(|image| image.image.clone())
+            .or_else(|| options.snapshot_id.clone());
+
+        Self::launch(
+            config,
+            startup_source,
+            options,
+            Default::default(),
+            move |service| async move { service.create_sandbox(params).await },
+        )
+        .await
+    }
+
+    pub async fn create_from_template(
+        template_id: &str,
+        timeout: Duration,
+        ready_timeout: Duration,
+        metadata: Option<HashMap<String, String>>,
+        network_policy: Option<NetworkPolicy>,
+        extensions: Option<HashMap<String, String>>,
+        connection_config: Option<ConnectionConfig>,
+        health_check_polling_interval: Duration,
+        skip_health_check: bool,
+    ) -> Result<Sandbox> {
+        if template_id.trim().is_empty() {
+            return Err(InvalidArgumentException::new("Template ID must be specified").into());
+        }
+        if !skip_health_check {
+            validate_polling_interval(health_check_polling_interval)?;
+        }
+        let config = connection_config
+            .unwrap_or_default()
+            .with_transport_if_missing()?;
+        let template_id = template_id.to_string();
+        let options = SandboxCreateOptions {
+            timeout: Some(timeout),
+            ready_timeout,
+            health_check_polling_interval,
+            skip_health_check,
+            ..Default::default()
+        };
+        Self::launch(
+            config,
+            Some(format!("template:{template_id}")),
+            options,
+            SandboxOrigin::TEMPLATE.to_string(),
+            move |service| {
+                let template_id = template_id.clone();
+                let metadata = metadata.clone();
+                let network_policy = network_policy.clone();
+                let extensions = extensions.clone();
+                async move {
+                    service
+                        .create_sandbox_from_template(
+                            &template_id,
+                            timeout,
+                            metadata,
+                            network_policy,
+                            extensions,
+                        )
+                        .await
