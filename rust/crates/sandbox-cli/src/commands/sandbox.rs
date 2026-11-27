@@ -184,3 +184,65 @@ fn create(ctx: &ClientContext, args: CreateArgs) -> Result<(), String> {
             .resolved_config
             .default_timeout
             .as_deref()
+            .map(crate::utils::parse_nullable_duration)
+            .transpose()?
+            .unwrap_or(Some(Duration::from_secs(600))),
+    };
+    let ready_timeout = match args.ready_timeout.as_deref() {
+        Some(value) => parse_duration(value)?,
+        None => DEFAULT_READY_TIMEOUT,
+    };
+
+    let options = sandbox_sdk::sandbox::SandboxCreateOptions {
+        image,
+        snapshot_id: args.snapshot,
+        timeout,
+        ready_timeout,
+        env: Some(parse_key_values(&args.envs)?),
+        metadata: Some(parse_key_values(&args.metadata)?),
+        resource: Some(parse_key_values(&args.resources)?),
+        extensions: Some(parse_key_values(&args.extensions)?),
+        skip_health_check: args.skip_health_check,
+        ..Default::default()
+    };
+
+    let sandbox = ctx
+        .manager()
+        .map_err(|e| sdk_err(e))?
+        .create(options)
+        .map_err(sdk_err)?;
+    let payload = serde_json::json!({
+        "sandbox_id": sandbox.sandbox_id(),
+        "status": "created",
+    });
+    ctx.output.print_dict(&payload);
+    Ok(())
+}
+
+fn list(ctx: &ClientContext, args: ListArgs) -> Result<(), String> {
+    ensure_output_format(args.output.as_deref(), &["table", "json"])?;
+    let filter = SandboxFilter {
+        states: if args.states.is_empty() {
+            None
+        } else {
+            Some(args.states)
+        },
+        metadata: if args.metadata.is_empty() {
+            None
+        } else {
+            Some(parse_key_values(&args.metadata)?)
+        },
+        page: args.page,
+        page_size: args.page_size,
+    };
+    let paged = ctx
+        .manager()
+        .map_err(sdk_err)?
+        .list_sandbox_infos(filter)
+        .map_err(sdk_err)?;
+    let rows = paged
+        .sandbox_infos
+        .iter()
+        .map(to_json)
+        .collect::<Vec<_>>();
+    ctx.output
