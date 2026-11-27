@@ -295,3 +295,62 @@ fn clean_grant(value: Option<&Value>, where_: &str) -> Option<Grant> {
     let mut grant = Grant::default();
     if let Some(network) = mapping.get(Value::String("network".to_string())) {
         match network {
+            Value::Boolean(true) => grant.network = Some(true),
+            _ => {
+                warn(&format!("{where_}.network 只能为 true，已忽略该规则"));
+                return None;
+            }
+        }
+    }
+    if let Some(paths) = mapping.get(Value::String("write_paths".to_string())) {
+        let paths = string_list(paths, &format!("{where_}.write_paths"))?;
+        grant.write_paths = Some(paths);
+    }
+    if grant.network.is_none() && grant.write_paths.is_none() {
+        warn(&format!("{where_} 没有可生效的权限，已忽略该规则"));
+        return None;
+    }
+    Some(grant)
+}
+
+/// 校验一条用户规则（对应 `_clean_rule`）。冲突或格式不对时返回 None。
+fn clean_rule(
+    raw: &Value,
+    section: &str,
+    index: usize,
+    primary: &str,
+    reserved: &mut Reserved,
+) -> Option<Rule> {
+    let where_ = format!("{section}[{index}]");
+    let mapping = match raw {
+        Value::Mapping(mapping) => mapping,
+        _ => {
+            warn(&format!("{where_} 必须是 mapping，已忽略"));
+            return None;
+        }
+    };
+
+    // 未知字段告警。
+    let known_fields: Vec<Value> = RULE_FIELDS
+        .iter()
+        .map(|f| Value::String(f.to_string()))
+        .collect();
+    let unknown: Vec<String> = mapping
+        .keys()
+        .filter(|key| !known_fields.contains(key))
+        .map(|key| format!("{key:?}"))
+        .collect();
+    if !unknown.is_empty() {
+        unknown.sort();
+        warn(&format!("{where_} 含未知字段 {unknown:?}，已忽略这些字段"));
+    }
+
+    // 主键检查。
+    let primary_keys = ["pattern", "command_prefix", "command"];
+    let present: Vec<&str> = primary_keys
+        .iter()
+        .copied()
+        .filter(|key| mapping.contains_key(Value::String(key.to_string())))
+        .collect();
+    if primary == "command" {
+        if present != ["command"] {
