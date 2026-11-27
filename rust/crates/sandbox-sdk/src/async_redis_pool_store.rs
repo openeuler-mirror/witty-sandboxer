@@ -52,3 +52,57 @@ impl Default for AsyncRedisPoolStateStore {
             key_prefix: DEFAULT_KEY_PREFIX.to_string(),
         }
     }
+}
+
+struct NoopRedis;
+
+#[async_trait]
+impl AsyncRedisClient for NoopRedis {
+    async fn eval(&self, _script: &str, _keys: &[String], _args: &[String]) -> Option<String> {
+        None
+    }
+    async fn lrange(&self, _key: &str, _start: i64, _stop: i64) -> Vec<String> {
+        Vec::new()
+    }
+    async fn hgetall(&self, _key: &str) -> std::collections::HashMap<String, String> {
+        Default::default()
+    }
+    async fn hset(&self, _key: &str, _field: &str, _value: &str) {}
+    async fn del(&self, _keys: &[String]) {}
+}
+
+#[async_trait]
+impl AsyncPoolStateStore for AsyncRedisPoolStateStore {
+    async fn try_take_idle(&self, pool_name: &str) -> Option<String> {
+        let keys = vec![self.pool_key(pool_name, "idle")];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _TAKE_IDLE_LUA", &keys, &[])
+            .await
+    }
+
+    async fn put_idle(&self, pool_name: &str, sandbox_id: &str) {
+        tracing::debug!(pool = pool_name, sandbox = sandbox_id, "async redis put_idle TODO");
+    }
+
+    async fn remove_idle(&self, pool_name: &str, sandbox_id: &str) {
+        tracing::debug!(pool = pool_name, sandbox = sandbox_id, "async redis remove_idle TODO");
+    }
+
+    async fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        let keys = vec![self.pool_key(pool_name, "primary")];
+        let args = vec![owner_id.to_string(), ttl.as_millis().to_string()];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _ACQUIRE_LOCK_LUA", &keys, &args)
+            .await
+            .as_deref()
+            == Some("1")
+    }
+
+    async fn renew_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        let keys = vec![self.pool_key(pool_name, "primary")];
+        let args = vec![owner_id.to_string(), ttl.as_millis().to_string()];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _RENEW_LOCK_LUA", &keys, &args)
+            .await
+            .as_deref()
+            == Some("1")
