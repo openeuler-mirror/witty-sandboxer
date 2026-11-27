@@ -522,3 +522,68 @@ pub struct SandboxCreateResponse {
 pub struct CreateSnapshotRequest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxRenewResponse {
+    pub expires_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxEndpoint {
+    pub endpoint: String,
+    #[serde(default)]
+    pub headers: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+}
+
+impl SandboxEndpoint {
+    /// Default headers for execd-plane requests to this endpoint.
+    pub fn build_request_headers(
+        &self,
+        config: &crate::config::ConnectionConfig,
+    ) -> HashMap<String, String> {
+        let mut headers = HashMap::new();
+        headers.insert("User-Agent".to_string(), config.user_agent.clone());
+        headers.extend(config.headers.clone());
+        headers.extend(self.headers.clone());
+        if config.use_server_proxy {
+            let api_key = config.get_api_key();
+            if !api_key.is_empty() {
+                headers.insert("OPEN-SANDBOX-API-KEY".to_string(), api_key);
+            }
+        }
+        headers
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaginationInfo {
+    pub page: i64,
+    pub page_size: i64,
+    pub total_items: i64,
+    pub total_pages: i64,
+    pub has_next_page: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PagedSandboxInfos {
+    pub sandbox_infos: Vec<SandboxInfo>,
+    pub pagination: PaginationInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PagedSnapshotInfos {
+    pub snapshot_infos: Vec<SnapshotInfo>,
+    pub pagination: PaginationInfo,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SandboxFilter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<i64>,
