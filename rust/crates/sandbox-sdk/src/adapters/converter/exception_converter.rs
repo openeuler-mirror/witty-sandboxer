@@ -66,3 +66,36 @@ impl ExceptionConverter {
             _ => SandboxErrorCode::InternalUnknownError,
         }
     }
+}
+
+fn parse_retry_after(value: &str) -> Option<Duration> {
+    let seconds: f64 = value.trim().parse().ok()?;
+    if seconds.is_finite() && seconds >= 0.0 {
+        Some(Duration::from_secs_f64(seconds.min(60.0)))
+    } else {
+        None
+    }
+}
+
+impl SandboxErrorCode {
+    /// Parse a server error code string (`KUBERNETES::POD_IP_NOT_AVAILABLE`, ...).
+    pub fn from_code(value: &str) -> Option<Self> {
+        Some(match value {
+            "INTERNAL_UNKNOWN_ERROR" => Self::InternalUnknownError,
+            "READY_TIMEOUT" => Self::ReadyTimeout,
+            "UNHEALTHY" => Self::Unhealthy,
+            "INVALID_ARGUMENT" => Self::InvalidArgument,
+            "UNEXPECTED_RESPONSE" => Self::UnexpectedResponse,
+            "POOL_EMPTY" => Self::PoolEmpty,
+            "POOL_ACQUIRE_FAILED" => Self::PoolAcquireFailed,
+            "POOL_STATE_STORE_UNAVAILABLE" => Self::PoolStateStoreUnavailable,
+            "POOL_NOT_RUNNING" => Self::PoolNotRunning,
+            "POOL_DESTROYED" => Self::PoolDestroyed,
+            "POOL_DESTROY_INCOMPLETE" => Self::PoolDestroyIncomplete,
+            "TIMEOUT" => Self::Timeout,
+            "CONNECTION" => Self::Connection,
+            "RATE_LIMIT" => Self::RateLimit,
+            _ => return None,
+        })
+    }
+}
