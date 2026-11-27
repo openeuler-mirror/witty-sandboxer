@@ -54,3 +54,31 @@ impl DiagnosticsAdapter {
             body,
         ))
     }
+}
+
+#[async_trait]
+impl Diagnostics for DiagnosticsAdapter {
+    async fn get_logs(&self, scope: &str) -> Result<DiagnosticContent> {
+        let sandbox_id = scope_sandbox_id(scope);
+        self.fetch(&sandbox_id, "logs", scope).await
+    }
+
+    async fn get_events(&self, scope: &str) -> Result<DiagnosticContent> {
+        let sandbox_id = scope_sandbox_id(scope);
+        self.fetch(&sandbox_id, "events", scope).await
+    }
+}
+
+/// Python passes the sandbox id separately; the Rust trait carries it inside
+/// the scope string (`{sandbox_id}:{scope}`) as documented on `Sandbox`.
+fn scope_sandbox_id(scope: &str) -> String {
+    match scope.split_once(':') {
+        Some((sandbox_id, _)) => sandbox_id.to_string(),
+        None => scope.to_string(),
+    }
+}
+
+/// Convenience headers helper shared with the sandbox facade.
+pub(crate) fn diagnostics_headers(config: &ConnectionConfig) -> HashMap<String, String> {
+    bearer_headers(config)
+}
