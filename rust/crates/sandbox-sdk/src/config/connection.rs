@@ -137,3 +137,49 @@ impl ConnectionConfig {
                 "failed to build HTTP client: {e}"
             )))?;
         self.client = Some(client);
+        self.owns_transport = true;
+        Ok(self)
+    }
+
+    /// Close the transport only if it was created by the SDK.
+    pub async fn close_transport_if_owned(&mut self) -> Result<()> {
+        if self.client.is_none() || !self.owns_transport {
+            return Ok(());
+        }
+        self.client = None;
+        self.owns_transport = false;
+        Ok(())
+    }
+
+    pub fn get_api_key(&self) -> String {
+        if let Some(key) = &self.api_key {
+            if !key.is_empty() {
+                return key.clone();
+            }
+        }
+        std::env::var(ENV_API_KEY).unwrap_or_default()
+    }
+
+    pub fn get_domain(&self) -> String {
+        if let Some(domain) = &self.domain {
+            if !domain.is_empty() {
+                return domain.clone();
+            }
+        }
+        std::env::var(ENV_DOMAIN).unwrap_or_else(|_| DEFAULT_DOMAIN.to_string())
+    }
+
+    pub fn get_base_url(&self) -> String {
+        let domain = self.get_domain();
+        if domain.starts_with("http://") || domain.starts_with("https://") {
+            format!("{domain}/{API_VERSION}")
+        } else {
+            format!("{}://{domain}/{API_VERSION}", self.protocol)
+        }
+    }
+
+    /// Shared HTTP client, if any.
+    pub fn http_client(&self) -> Option<&reqwest::Client> {
+        self.client.as_ref()
+    }
+}
