@@ -262,3 +262,68 @@ pub struct CredentialBinding {
     #[serde(rename = "match")]
     pub match_: CredentialMatch,
     pub auth: CredentialAuth,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialMetadata {
+    pub name: String,
+    #[serde(rename = "sourceType")]
+    pub source_type: String,
+    pub revision: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialAuthMetadata {
+    #[serde(rename = "type")]
+    pub type_: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialBindingMetadata {
+    pub name: String,
+    pub revision: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_: Option<CredentialMatch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auth: Option<CredentialAuthMetadata>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialVaultState {
+    pub revision: i64,
+    pub credentials: Vec<CredentialMetadata>,
+    pub bindings: Vec<CredentialBindingMetadata>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialListResponse {
+    pub revision: i64,
+    pub credentials: Vec<CredentialMetadata>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialBindingListResponse {
+    pub revision: i64,
+    pub bindings: Vec<CredentialBindingMetadata>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialMutationSet {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<Vec<Credential>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<Vec<Credential>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredentialBindingMutationSet {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub add: Option<Vec<CredentialBinding>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<Vec<CredentialBinding>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delete: Option<Vec<String>>,
