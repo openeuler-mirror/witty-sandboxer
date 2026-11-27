@@ -120,3 +120,64 @@ impl Filesystem for FilesystemAdapter {
         if range_header.is_some() && (offset.is_some() || limit.is_some()) {
             return Err(SandboxException::new(
                 "range_header is mutually exclusive with offset/limit",
+            ));
+        }
+        let response = self.read_response(path, range_header, offset, limit).await?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| SandboxException::new(format!("failed to read file: {error}")))?;
+        if encoding.eq_ignore_ascii_case("utf-8") || encoding.eq_ignore_ascii_case("utf8") {
+            String::from_utf8(bytes.to_vec())
+                .map_err(|error| SandboxException::new(format!("invalid UTF-8 content: {error}")))
+        } else {
+            Ok(String::from_utf8_lossy(&bytes).to_string())
+        }
+    }
+
+    async fn read_bytes(
+        &self,
+        path: &str,
+        range_header: Option<&str>,
+        offset: Option<i64>,
+        limit: Option<i64>,
+    ) -> Result<Bytes> {
+        let response = self.read_response(path, range_header, offset, limit).await?;
+        response
+            .bytes()
+            .await
+            .map_err(|error| SandboxException::new(format!("failed to read file: {error}")))
+    }
+
+    async fn read_bytes_stream(
+        &self,
+        path: &str,
+        _chunk_size: usize,
+        range_header: Option<&str>,
+        offset: Option<i64>,
+        limit: Option<i64>,
+    ) -> Result<Box<dyn Stream<Item = Result<Bytes>> + Send + Unpin>> {
+        let response = self.read_response(path, range_header, offset, limit).await?;
+        let stream = response.bytes_stream().map(|chunk| {
+            chunk.map_err(|error| SandboxException::new(format!("stream error: {error}")))
+        });
+        Ok(Box::new(stream))
+    }
+
+    async fn write_files(&self, entries: Vec<WriteEntry>) -> Result<()> {
+        for entry in &entries {
+            entry
+                .validate()
+                .map_err(SandboxException::from)?;
+        }
+        let payload: Vec<serde_json::Value> = entries
+            .iter()
+            .map(|entry| {
+                let content = match &entry.data {
+                    Some(WriteData::Text(text)) => text.clone(),
+                    Some(WriteData::Bytes(bytes)) => String::from_utf8_lossy(bytes).to_string(),
+                    None => String::new(),
+                };
+                serde_json::json!({
+                    "path": entry.path,
+                    "content": content,
