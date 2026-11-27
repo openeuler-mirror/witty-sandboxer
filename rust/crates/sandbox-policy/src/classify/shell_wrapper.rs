@@ -60,3 +60,33 @@ pub fn check_rules(
         let (matched, reason) = match_rule(rule, parts, full_cmd);
         if matched {
             return (true, reason);
+        }
+    }
+    (false, String::new())
+}
+
+/// 检查命令（含 shell wrapper 递归，任一子命令匹配即可）。
+///
+/// 对应 `_check_with_shell_wrapper`：先看整条命令，再拆开
+/// `bash -c` 内部命令逐条检查。
+pub fn check_with_shell_wrapper(
+    rules: &[Rule],
+    parts: &[String],
+    full_cmd: &str,
+    tables: &RuleTables,
+) -> (bool, String) {
+    let (matched, reason) = check_rules(rules, parts, full_cmd);
+    if matched {
+        return (true, reason);
+    }
+    if let Some(all_commands) = extract_shell_commands(parts, tables) {
+        for cmd in &all_commands {
+            let full = cmd.join(" ");
+            let (matched, reason) = check_rules(rules, cmd, &full);
+            if matched {
+                return (true, reason);
+            }
+        }
+    }
+    (false, String::new())
+}
