@@ -86,3 +86,47 @@ pub fn parse_sse_block(block: &str) -> SseEvent {
             Some((field, value)) => (field, value.strip_prefix(' ').unwrap_or(value)),
             None => (line, ""),
         };
+        match field {
+            "event" => event.event = Some(value.to_string()),
+            "data" => data_lines.push(value),
+            "id" => event.id = Some(value.to_string()),
+            "retry" => event.retry = value.parse().ok(),
+            _ => {}
+        }
+    }
+    event.data = data_lines.join("\n");
+    event
+}
+
+/// Split a buffered SSE stream into complete events plus the remaining buffer.
+pub fn drain_events(buffer: &mut String) -> Vec<SseEvent> {
+    let mut events = Vec::new();
+    while let Some(index) = buffer.find("\n\n") {
+        let block = buffer[..index].to_string();
+        buffer.drain(..index + 2);
+        let event = parse_sse_block(&block);
+        if !event.is_empty() {
+            events.push(event);
+        }
+    }
+    events
+}
+
+/// Parse a whole payload, handling the legacy bare-JSON framing first.
+pub fn iter_sse_events(payload: &str) -> Result<Vec<SseEvent>> {
+    let mut normalizer = LegacyJsonSseNormalizer::new();
+    let mut text = normalizer.feed(payload);
+    text.push_str(&normalizer.finish());
+    let mut events = drain_events(&mut text);
+    if events.is_empty() && !payload.trim().is_empty() {
+        // A single legacy frame without a trailing newline.
+        let event = parse_sse_block(&format!("data: {}\n", payload.trim()));
+        if !event.is_empty() {
+            events.push(event);
+        }
+    }
+    if events.is_empty() {
+        return Err(SandboxException::new("empty SSE payload"));
+    }
+    Ok(events)
+}
