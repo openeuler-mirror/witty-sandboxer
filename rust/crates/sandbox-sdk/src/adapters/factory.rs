@@ -31,3 +31,36 @@ pub struct AdapterFactory {
     pub connection_config: ConnectionConfig,
 }
 
+impl AdapterFactory {
+    pub fn new(connection_config: ConnectionConfig) -> Self {
+        Self { connection_config }
+    }
+
+    pub fn create_sandbox_service(&self) -> Arc<dyn Sandboxes> {
+        Arc::new(SandboxesAdapter::new(self.connection_config.clone()))
+    }
+
+    pub fn create_diagnostics_service(&self) -> Arc<dyn Diagnostics> {
+        Arc::new(DiagnosticsAdapter::new(self.connection_config.clone()))
+    }
+
+    pub fn create_filesystem_service(&self, endpoint: SandboxEndpoint) -> Arc<dyn Filesystem> {
+        Arc::new(FilesystemAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
+
+    pub fn create_command_service(&self, endpoint: SandboxEndpoint) -> Arc<dyn Commands> {
+        Arc::new(CommandsAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
+
+    pub fn create_egress_service(&self, endpoint: SandboxEndpoint) -> Arc<dyn Egress> {
+        Arc::new(EgressAdapter::new(
+            self.connection_config.clone(),
+            endpoint,
+        ))
+    }
