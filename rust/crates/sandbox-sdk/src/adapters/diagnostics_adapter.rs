@@ -26,3 +26,31 @@ impl DiagnosticsAdapter {
     async fn fetch(&self, sandbox_id: &str, kind: &str, scope: &str) -> Result<DiagnosticContent> {
         let client = require_client(&self.config)?;
         let url = format!(
+            "{}/sandboxes/{}/diagnostics/{}?scope={}",
+            self.config.get_base_url(),
+            quote_path_segment(sandbox_id),
+            kind,
+            quote_path_segment(scope)
+        );
+        let response = send_request(
+            &client,
+            Method::GET,
+            url,
+            &self.config.retry_policy,
+            bearer_headers(&self.config),
+            None,
+        )
+        .await?;
+        let response = ensure_success(response).await?;
+        let media_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.to_string());
+        let body = read_text(response).await?;
+        Ok(DiagnosticModelConverter::from_response(
+            scope,
+            media_type.as_deref(),
+            body,
+        ))
+    }
