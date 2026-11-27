@@ -42,3 +42,46 @@ pub const BUILTIN_SKILLS: &[SkillSpec] = &[
         summary: "Run foreground and background commands, inspect status/logs, and \
                   use persistent sessions inside a sandbox.",
         trigger_hint: "Use when the user wants to execute commands in a sandbox, collect \
+                       logs, interrupt work, or reuse a persistent shell session.",
+        marker_id: "opensandbox-command-execution",
+    },
+    SkillSpec {
+        slug: "file-operations",
+        package_file: "opensandbox-file-operations.md",
+        title: "OpenSandbox File Operations",
+        summary: "Read, write, upload, download, search, replace, and manage files \
+                  inside a sandbox without hand-wavy shell advice.",
+        trigger_hint: "Use when the user needs file or directory manipulation inside an \
+                       OpenSandbox sandbox.",
+        marker_id: "opensandbox-file-operations",
+    },
+    SkillSpec {
+        slug: "network-egress",
+        package_file: "opensandbox-network-egress.md",
+        title: "OpenSandbox Network Egress",
+        summary: "Inspect and patch sandbox runtime egress rules when the user \
+                  needs to allow or deny outbound domains.",
+        trigger_hint: "Use when the user needs to view or modify outbound network access \
+                       for a sandbox, or debug domain allow and deny behavior.",
+        marker_id: "opensandbox-network-egress",
+    },
+    SkillSpec {
+        slug: "credential-vault",
+        package_file: "opensandbox-credential-vault.md",
+        title: "OpenSandbox Credential Vault",
+        summary: "Create, inspect, patch, and delete sandbox-local Credential Vault \
+                  state without exposing plaintext secrets in shell flags.",
+        trigger_hint: "Use when the user needs outbound credential injection for tools \
+                       inside a sandbox, or wants to manage Credential Vault credentials \
+                       and bindings at runtime.",
+        marker_id: "opensandbox-credential-vault",
+    },
+];
+
+/// Default skill (`DEFAULT_SKILL`).
+pub const DEFAULT_SKILL: &str = "sandbox-troubleshooting";
+
+/// All bundled skills in declaration order (`list_builtin_skills`).
+pub fn list_builtin_skills() -> &'static [SkillSpec] {
+    BUILTIN_SKILLS
+}
