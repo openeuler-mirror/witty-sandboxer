@@ -87,3 +87,47 @@ impl SandboxManager {
         patch: HashMap<String, Option<String>>,
     ) -> Result<SandboxInfo> {
         self.sandboxes.patch_sandbox_metadata(sandbox_id, patch).await
+    }
+
+    pub async fn kill_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        self.sandboxes.kill_sandbox(sandbox_id).await
+    }
+
+    pub async fn renew_sandbox(
+        &self,
+        sandbox_id: &str,
+        timeout: Duration,
+    ) -> Result<SandboxRenewResponse> {
+        let expires_at = Utc::now()
+            + chrono::Duration::from_std(timeout).unwrap_or_else(|_| chrono::Duration::zero());
+        self.renew_sandbox_until(sandbox_id, expires_at).await
+    }
+
+    pub async fn renew_sandbox_until(
+        &self,
+        sandbox_id: &str,
+        expires_at: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse> {
+        self.sandboxes
+            .renew_sandbox_expiration(sandbox_id, expires_at)
+            .await
+    }
+
+    pub async fn pause_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        self.sandboxes.pause_sandbox(sandbox_id).await
+    }
+
+    pub async fn resume_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        self.sandboxes.resume_sandbox(sandbox_id).await
+    }
+
+    pub async fn create_snapshot(
+        &self,
+        sandbox_id: &str,
+        name: Option<String>,
+    ) -> Result<SnapshotInfo> {
+        self.sandboxes
+            .create_snapshot(sandbox_id, Some(CreateSnapshotRequest { name }))
+            .await
+    }
+
