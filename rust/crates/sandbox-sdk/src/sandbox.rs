@@ -187,3 +187,66 @@ impl Sandbox {
     }
 
     pub async fn credential_vault(&self) -> Result<Arc<dyn Egress>> {
+        self.egress().await
+    }
+
+    // ------------------------------------------------------------------
+    // Info / endpoint / lifecycle
+    // ------------------------------------------------------------------
+
+    pub async fn get_info(&self) -> Result<SandboxInfo> {
+        self.sandboxes.get_sandbox_info(&self.sandbox_id).await
+    }
+
+    pub async fn get_endpoint(&self, port: u16) -> Result<SandboxEndpoint> {
+        self.sandboxes
+            .get_sandbox_endpoint(&self.sandbox_id, port, self.config.use_server_proxy)
+            .await
+    }
+
+    pub async fn get_signed_endpoint(&self, port: u16, expires: i64) -> Result<SandboxEndpoint> {
+        self.sandboxes
+            .get_signed_sandbox_endpoint(&self.sandbox_id, port, expires, self.config.use_server_proxy)
+            .await
+    }
+
+    pub async fn get_metrics(&self) -> Result<SandboxMetrics> {
+        self.metrics().await?.get_metrics(&self.sandbox_id).await
+    }
+
+    pub async fn get_diagnostic_logs(&self, scope: &str) -> Result<DiagnosticContent> {
+        self.diagnostics()
+            .get_logs(&format!("{}:{scope}", self.sandbox_id))
+            .await
+    }
+
+    pub async fn get_diagnostic_events(&self, scope: &str) -> Result<DiagnosticContent> {
+        self.diagnostics()
+            .get_events(&format!("{}:{scope}", self.sandbox_id))
+            .await
+    }
+
+    pub async fn renew(&self, timeout: Duration) -> Result<SandboxRenewResponse> {
+        let expires_at = Utc::now()
+            + chrono::Duration::from_std(timeout).unwrap_or_else(|_| chrono::Duration::zero());
+        self.renew_until(expires_at).await
+    }
+
+    pub async fn renew_until(&self, expires_at: DateTime<Utc>) -> Result<SandboxRenewResponse> {
+        self.sandboxes
+            .renew_sandbox_expiration(&self.sandbox_id, expires_at)
+            .await
+    }
+
+    pub async fn patch_metadata(
+        &self,
+        patch: HashMap<String, Option<String>>,
+    ) -> Result<SandboxInfo> {
+        self.sandboxes
+            .patch_sandbox_metadata(&self.sandbox_id, patch)
+            .await
+    }
+
+    pub async fn create_snapshot(&self, name: Option<String>) -> Result<SnapshotInfo> {
+        self.sandboxes
+            .create_snapshot(
