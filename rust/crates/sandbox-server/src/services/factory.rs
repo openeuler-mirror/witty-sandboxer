@@ -44,3 +44,49 @@ impl SandboxService for UnimplementedSandboxService {
         &self,
         _request: CreateSandboxRequest,
     ) -> Result<CreateSandboxResponse, ApiError> {
+        Err(unsupported("create_sandbox"))
+    }
+    fn list_sandboxes(&self, _r: ListSandboxesRequest) -> Result<ListSandboxesResponse, ApiError> {
+        Err(unsupported("list_sandboxes"))
+    }
+    fn get_sandbox(&self, _id: &str) -> Result<Sandbox, ApiError> {
+        Err(unsupported("get_sandbox"))
+    }
+    fn delete_sandbox(&self, _id: &str) -> Result<(), ApiError> {
+        Err(unsupported("delete_sandbox"))
+    }
+    fn pause_sandbox(&self, _id: &str) -> Result<(), ApiError> {
+        Err(unsupported("pause_sandbox"))
+    }
+    fn resume_sandbox(&self, _id: &str) -> Result<(), ApiError> {
+        Err(unsupported("resume_sandbox"))
+    }
+    fn renew_expiration(
+        &self,
+        _id: &str,
+        _r: RenewSandboxExpirationRequest,
+    ) -> Result<RenewSandboxExpirationResponse, ApiError> {
+        Err(unsupported("renew_expiration"))
+    }
+    fn patch_sandbox_metadata(
+        &self,
+        _id: &str,
+        _p: PatchSandboxMetadataRequest,
+    ) -> Result<Sandbox, ApiError> {
+        Err(unsupported("patch_sandbox_metadata"))
+    }
+    fn get_sandbox_log_diagnostics(
+        &self,
+        _id: &str,
+        _scope: &str,
+    ) -> Result<DiagnosticResult, ApiError> {
+        Err(unsupported("get_sandbox_log_diagnostics"))
+    }
+    fn get_sandbox_event_diagnostics(
+        &self,
+        _id: &str,
+        _scope: &str,
+    ) -> Result<DiagnosticResult, ApiError> {
+        Err(unsupported("get_sandbox_event_diagnostics"))
+    }
+    fn get_sandbox_logs(
