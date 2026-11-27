@@ -187,3 +187,66 @@ pub struct SandboxStatus {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct CreateSandboxRequest {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<PlatformSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeout: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_limits: Option<ResourceLimits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_requests: Option<ResourceLimits>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<BTreeMap<String, Option<String>>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifecycle: Option<SandboxLifecycle>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network_policy: Option<NetworkPolicy>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_proxy: Option<CredentialProxyConfig>,
+    #[serde(default)]
+    pub secure_access: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volumes: Option<Vec<Volume>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extensions: Option<BTreeMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template_id: Option<String>,
+}
+
+impl CreateSandboxRequest {
+    /// Port of `validate_source_and_entrypoint`. Returns a message on failure.
+    pub fn validate(&self) -> Result<(), String> {
+        if let Some(env) = &self.env {
+            if env.contains_key(OPENSANDBOX_LIFECYCLE) {
+                return Err(format!(
+                    "Environment variable '{OPENSANDBOX_LIFECYCLE}' is reserved. \
+                     Use the lifecycle request field instead."
+                ));
+            }
+        }
+
+        let template_id = self.template_id.as_deref().unwrap_or("").trim();
+        if !template_id.is_empty() {
+            let mut present = Vec::new();
+            if self.image.is_some() {
+                present.push("image");
+            }
+            if self.snapshot_id.as_deref().unwrap_or("").trim().is_empty() == false {
+                present.push("snapshotId");
+            }
+            if self.entrypoint.is_some() {
+                present.push("entrypoint");
+            }
+            if self.env.is_some() {
+                present.push("env");
+            }
+            if self.resource_limits.is_some() {
