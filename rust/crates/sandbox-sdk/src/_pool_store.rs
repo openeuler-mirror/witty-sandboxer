@@ -46,3 +46,51 @@ impl InMemoryPoolStateStore {
 
     fn reject_if_destroyed(&self, pool_name: &str) {
         let state = self.with_pool(pool_name, |state| state.destroy_state);
+        assert_ne!(state, PoolDestroyState::Destroyed);
+    }
+
+    fn reap_locked(state: &mut PoolIdleState, now: DateTime<Utc>) {
+        state.idle.retain(|entry| entry.expires_at > now);
+    }
+}
+
+impl PoolStateStore for InMemoryPoolStateStore {
+    fn try_take_idle(&self, pool_name: &str) -> Option<String> {
+        let now = Utc::now();
+        self.with_pool(pool_name, |state| {
+            Self::reap_locked(state, now);
+            if state.idle.is_empty() {
+                return None;
+            }
+            // Oldest idle entry first (FIFO), matching the Redis list.
+            Some(state.idle.remove(0).sandbox_id)
+        })
+    }
+
+    fn put_idle(&self, pool_name: &str, sandbox_id: &str) {
+        let ttl = self.resolve_idle_ttl(pool_name);
+        let now = Utc::now();
+        self.with_pool(pool_name, |state| {
+            Self::reap_locked(state, now);
+            state.idle.retain(|entry| entry.sandbox_id != sandbox_id);
+            state.idle.push(IdleEntry {
+                sandbox_id: sandbox_id.to_string(),
+                inserted_at: now,
+                expires_at: now + chrono::Duration::from_std(ttl).unwrap_or_default(),
+            });
+            if let Some(max_idle) = state.max_idle {
+                while state.idle.len() as i64 > max_idle {
+                    state.idle.remove(0);
+                }
+            }
+        });
+    }
+
+    fn remove_idle(&self, pool_name: &str, sandbox_id: &str) {
+        self.with_pool(pool_name, |state| {
+            state.idle.retain(|entry| entry.sandbox_id != sandbox_id);
+        });
+    }
+
+    fn try_acquire_primary_lock(&self, pool_name: &str, owner_id: &str, ttl: Duration) -> bool {
+        let now = Utc::now();
