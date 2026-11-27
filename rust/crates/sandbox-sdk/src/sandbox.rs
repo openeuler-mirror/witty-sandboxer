@@ -61,3 +61,66 @@ impl Default for SandboxCreateOptions {
     fn default() -> Self {
         Self {
             image: None,
+            snapshot_id: None,
+            timeout: Some(Duration::from_secs(600)),
+            ready_timeout: Duration::from_secs(30),
+            env: None,
+            metadata: None,
+            resource: None,
+            resource_requests: None,
+            platform: None,
+            network_policy: None,
+            credential_proxy: None,
+            extensions: None,
+            secure_access: false,
+            entrypoint: None,
+            volumes: None,
+            connection_config: None,
+            health_check_polling_interval: Duration::from_millis(200),
+            skip_health_check: false,
+            lifecycle: None,
+        }
+    }
+}
+
+/// Fully configured, ready-to-use sandbox handle.
+pub struct Sandbox {
+    pub sandbox_id: String,
+    config: ConnectionConfig,
+    origin: String,
+    factory: AdapterFactory,
+    sandboxes: Arc<dyn Sandboxes>,
+}
+
+impl std::fmt::Debug for Sandbox {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sandbox")
+            .field("sandbox_id", &self.sandbox_id)
+            .field("origin", &self.origin)
+            .finish()
+    }
+}
+
+impl Sandbox {
+    fn new(
+        sandbox_id: String,
+        config: ConnectionConfig,
+        origin: String,
+        factory: AdapterFactory,
+        sandboxes: Arc<dyn Sandboxes>,
+    ) -> Self {
+        Self {
+            sandbox_id,
+            config,
+            origin,
+            factory,
+            sandboxes,
+        }
+    }
+
+    pub fn origin(&self) -> &str {
+        &self.origin
+    }
+
+    pub fn connection_config(&self) -> &ConnectionConfig {
+        &self.config
