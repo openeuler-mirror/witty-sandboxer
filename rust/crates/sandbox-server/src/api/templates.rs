@@ -111,3 +111,40 @@ fn default_page_size() -> u32 {
 pub async fn list_templates(
     Query(q): Query<ListTemplatesQuery>,
 ) -> Result<Json<ListFsbTemplatesResponse>, ApiError> {
+    let metadata = q.metadata.as_deref().filter(|m| !m.is_empty()).map(|m| {
+        m.split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    });
+    let (items, total_items) = template_service().list_templates(metadata, q.page, q.page_size)?;
+    let pages = total_pages(total_items, q.page_size);
+    Ok(Json(ListFsbTemplatesResponse {
+        items,
+        pagination: PaginationInfo {
+            page: q.page,
+            page_size: q.page_size,
+            total_items,
+            total_pages: pages,
+            has_next_page: (q.page as u64) < pages,
+        },
+    }))
+}
+
+pub async fn get_template(Path(template_id): Path<String>) -> Result<Json<FsbTemplate>, ApiError> {
+    Ok(Json(template_service().get_template(&template_id)?))
+}
+
+pub async fn delete_template(Path(template_id): Path<String>) -> Result<StatusCode, ApiError> {
+    template_service().delete_template(&template_id)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+pub fn router() -> Router {
+    Router::new()
+        .route("/templates", get(list_templates).post(create_template))
+        .route(
+            "/templates/:template_id",
+            get(get_template).delete(delete_template),
+        )
+}
