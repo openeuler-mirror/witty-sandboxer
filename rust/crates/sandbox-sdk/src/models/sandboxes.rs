@@ -587,3 +587,68 @@ pub struct SandboxFilter {
     pub metadata: Option<HashMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SnapshotFilter {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sandbox_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub states: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SandboxMetrics {
+    pub cpu_count: f64,
+    pub cpu_used_percentage: f64,
+    pub memory_total_in_mib: f64,
+    pub memory_used_in_mib: f64,
+    pub timestamp: i64,
+}
+
+/// Sandbox lifecycle state constants (`SandboxState`).
+pub struct SandboxState;
+
+impl SandboxState {
+    pub const PENDING: &'static str = "Pending";
+    pub const RUNNING: &'static str = "Running";
+    pub const PAUSING: &'static str = "Pausing";
+    pub const PAUSED: &'static str = "Paused";
+    pub const STOPPING: &'static str = "Stopping";
+    pub const TERMINATED: &'static str = "Terminated";
+    pub const FAILED: &'static str = "Failed";
+    pub const UNKNOWN: &'static str = "Unknown";
+
+    pub fn values() -> Vec<&'static str> {
+        vec![
+            Self::PENDING,
+            Self::RUNNING,
+            Self::PAUSING,
+            Self::PAUSED,
+            Self::STOPPING,
+            Self::TERMINATED,
+            Self::FAILED,
+            Self::UNKNOWN,
+        ]
+    }
+}
+
+/// Sandbox origin constants (`SandboxOrigin`).
+pub struct SandboxOrigin;
+
+impl SandboxOrigin {
+    pub const TEMPLATE: &'static str = "template";
+    pub const UNKNOWN: &'static str = "unknown";
+
+    pub fn values() -> Vec<&'static str> {
+        vec![Self::TEMPLATE, Self::UNKNOWN]
+    }
+}
