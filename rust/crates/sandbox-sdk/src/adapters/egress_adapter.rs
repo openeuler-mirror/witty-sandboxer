@@ -121,3 +121,44 @@ impl crate::services::egress::CredentialVault for EgressAdapter {
             .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
     }
 
+    async fn list_bindings(&self) -> Result<CredentialBindingListResponse> {
+        let value = self
+            .request(Method::GET, "/credential-vault/bindings", None)
+            .await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
+    async fn get_binding(&self, name: &str) -> Result<CredentialBindingMetadata> {
+        let value = self
+            .request(
+                Method::GET,
+                &format!("/credential-vault/bindings/{name}"),
+                None,
+            )
+            .await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+}
+
+#[async_trait]
+impl Egress for EgressAdapter {
+    async fn get_policy(&self) -> Result<NetworkPolicy> {
+        let value = self.request(Method::GET, "/policy", None).await?;
+        Ok(serde_json::from_value(value)
+            .map_err(|error| crate::exceptions::SandboxException::new(error.to_string()))?)
+    }
+
+    async fn patch_rules(&self, rules: Vec<NetworkRule>) -> Result<()> {
+        let body = serde_json::json!({ "rules": rules });
+        self.request(Method::PATCH, "/policy/rules", Some(body)).await?;
+        Ok(())
+    }
+
+    async fn delete_rules(&self, targets: Vec<String>) -> Result<()> {
+        let body = serde_json::json!({ "targets": targets });
+        self.request(Method::DELETE, "/policy/rules", Some(body)).await?;
+        Ok(())
+    }
+}
