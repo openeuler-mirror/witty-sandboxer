@@ -269,3 +269,57 @@ impl Default for AppConfig {
             store: StoreConfig::default(),
             log: LogConfig::default(),
             egress: EgressConfig::default(),
+            secure_access: SecureAccessConfig::default(),
+        }
+    }
+}
+
+impl AppConfig {
+    /// Validate cross-section invariants (`validate_runtime_blocks`).
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        let runtime = self.runtime.runtime_type.as_str();
+        if runtime == "kubernetes" && self.kubernetes.is_none() {
+            return Err(ConfigError::Invalid(
+                "runtime.type=kubernetes requires a [kubernetes] section".into(),
+            ));
+        }
+        if let Some(tenants) = &self.tenants {
+            tenants.validate()?;
+        }
+        self.store.validate()?;
+        Ok(())
+    }
+}
+
+/// Configuration loading failure.
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("invalid configuration: {0}")]
+    Invalid(String),
+    #[error("io error reading config: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("toml parse error: {0}")]
+    Toml(#[from] toml::de::Error),
+}
+
+/// Resolve the config path, honouring `SANDBOX_CONFIG_PATH` then the default.
+pub fn resolve_config_path(path: Option<&Path>) -> PathBuf {
+    if let Some(p) = path {
+        return p.to_path_buf();
+    }
+    if let Ok(env_path) = std::env::var(CONFIG_ENV_VAR) {
+        if !env_path.trim().is_empty() {
+            return PathBuf::from(env_path);
+        }
+    }
+    dirs_home().join(".sandbox.toml")
+}
+
+fn dirs_home() -> PathBuf {
+    std::env::var("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| PathBuf::from("."))
+}
+
+fn apply_env_overrides(config: &mut AppConfig) {
+    if let Ok(key) = std::env::var(API_KEY_ENV_VAR) {
