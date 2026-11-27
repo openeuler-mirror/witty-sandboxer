@@ -42,3 +42,47 @@ pub fn match_rule(
         }
     } else {
         return (false, String::new());
+    }
+
+    // --- 附加条件（AND 逻辑，全部满足才命中） ---
+
+    // recursive: sudo 等递归检查子命令。
+    if rule.recursive == Some(true) && parts.len() > 1 {
+        return (true, reason);
+    }
+
+    // first_arg_in: 第一个参数须在列表中。
+    if let Some(first_arg_in) = &rule.first_arg_in {
+        match args.first() {
+            Some(first) if first_arg_in.contains(first) => {}
+            _ => return (false, String::new()),
+        }
+    }
+
+    // flags: 含这些 flag 才命中（OR 逻辑）。
+    if let Some(flags) = &rule.flags {
+        if !args.iter().any(|arg| flags.contains(arg)) {
+            return (false, String::new());
+        }
+    }
+
+    // subcommands: 子命令匹配（第一个非 flag 参数）。
+    if let Some(subcommands) = &rule.subcommands {
+        let subcmd = args.iter().find(|arg| !arg.starts_with('-'));
+        match subcmd {
+            Some(subcmd) if subcommands.contains(subcmd) => {}
+            _ => return (false, String::new()),
+        }
+    }
+
+    // target_in: 位置参数在此列表中（含子路径）。
+    if let Some(target_in) = &rule.target_in {
+        let hit = args
+            .iter()
+            .filter(|arg| !arg.starts_with('-'))
+            .any(|target| {
+                target_in
+                    .iter()
+                    .any(|dir| target == dir || target.starts_with(&format!("{dir}/")))
+            });
+        if !hit {
