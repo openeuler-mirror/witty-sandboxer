@@ -250,3 +250,65 @@ impl Sandbox {
     pub async fn create_snapshot(&self, name: Option<String>) -> Result<SnapshotInfo> {
         self.sandboxes
             .create_snapshot(
+                &self.sandbox_id,
+                Some(crate::models::sandboxes::CreateSnapshotRequest { name }),
+            )
+            .await
+    }
+
+    pub async fn get_egress_policy(&self) -> Result<NetworkPolicy> {
+        self.egress().await?.get_policy().await
+    }
+
+    pub async fn patch_egress_rules(&self, rules: Vec<NetworkRule>) -> Result<()> {
+        self.egress().await?.patch_rules(rules).await
+    }
+
+    pub async fn delete_egress_rules(&self, targets: Vec<String>) -> Result<()> {
+        self.egress().await?.delete_rules(targets).await
+    }
+
+    pub async fn pause(&self) -> Result<()> {
+        self.sandboxes.pause_sandbox(&self.sandbox_id).await
+    }
+
+    /// Kill the sandbox and release SDK-owned transport handles.
+    pub async fn kill(&self) -> Result<()> {
+        let result = self.sandboxes.kill_sandbox(&self.sandbox_id).await;
+        let _ = self.close().await;
+        result
+    }
+
+    /// Alias for [`Sandbox::kill`] used by `async with` style callers.
+    pub async fn destroy(&self) -> Result<()> {
+        self.kill().await
+    }
+
+    /// Release SDK-owned transport resources (no server-side deletion).
+    pub async fn close(&self) -> Result<()> {
+        if self.config.owns_transport {
+            // reqwest clients are reference-counted; dropping the shared
+            // client closes idle connections when the last clone goes away.
+        }
+        Ok(())
+    }
+
+    pub async fn is_healthy(&self) -> bool {
+        match self.health_service().await {
+            Ok(health) => health.ping(&self.sandbox_id).await.unwrap_or(false),
+            Err(_) => false,
+        }
+    }
+
+    async fn health_service(&self) -> Result<Arc<dyn Health>> {
+        Ok(self
+            .factory
+            .create_health_service(self.endpoint(DEFAULT_EXECD_PORT).await?))
+    }
+
+    async fn probe_health(&self) -> Result<bool> {
+        Ok(self.is_healthy().await)
+    }
+
+    pub async fn check_ready(&self, timeout: Duration, polling_interval: Duration) -> Result<()> {
+        let budget = ReadinessBudget::new(timeout, polling_interval)?;
