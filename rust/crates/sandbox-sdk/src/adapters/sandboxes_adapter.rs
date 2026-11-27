@@ -291,3 +291,61 @@ impl Sandboxes for SandboxesAdapter {
             &format!("/sandboxes/{}/pause", quote_path_segment(sandbox_id)),
             None,
         )
+        .await
+        .map(|_| ())
+    }
+
+    async fn resume_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        self.request(
+            Method::POST,
+            &format!("/sandboxes/{}/resume", quote_path_segment(sandbox_id)),
+            None,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    async fn renew_sandbox_expiration(
+        &self,
+        sandbox_id: &str,
+        new_expiration_time: DateTime<Utc>,
+    ) -> Result<SandboxRenewResponse> {
+        let value = self
+            .request(
+                Method::POST,
+                &format!(
+                    "/sandboxes/{}/renew-expiration",
+                    quote_path_segment(sandbox_id)
+                ),
+                Some(serde_json::json!({ "expiresAt": new_expiration_time })),
+            )
+            .await?;
+        serde_json::from_value(value).map_err(|error| {
+            SandboxException::new(format!("invalid renew response: {error}"))
+        })
+    }
+
+    async fn kill_sandbox(&self, sandbox_id: &str) -> Result<()> {
+        let result = self
+            .request(
+                Method::DELETE,
+                &format!("/sandboxes/{}", quote_path_segment(sandbox_id)),
+                None,
+            )
+            .await
+            .map(|_| ());
+        if result.is_ok() {
+            self.invalidate_endpoint_cache(sandbox_id);
+        }
+        result
+    }
+
+    async fn create_snapshot(
+        &self,
+        sandbox_id: &str,
+        request: Option<CreateSnapshotRequest>,
+    ) -> Result<SnapshotInfo> {
+        let body = serde_json::json!(request.unwrap_or_default());
+        let value = self
+            .request(
+                Method::POST,
