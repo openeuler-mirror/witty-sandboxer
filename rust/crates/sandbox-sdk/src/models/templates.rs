@@ -26,3 +26,31 @@ pub struct TemplateReadiness {
 pub struct TemplateStatus {
     pub phase: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CreateTemplateRequest {
+    pub image: String,
+    pub publish: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource_limits: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entrypoint: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<HashMap<String, String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readiness: Option<TemplateReadiness>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TemplateInfo {
+    pub template_id: String,
+    pub image: String,
+    pub publish: String,
+    pub format: String,
+    pub status: TemplateStatus,
