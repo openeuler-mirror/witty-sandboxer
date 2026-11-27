@@ -74,3 +74,40 @@ pub fn close_template_service() {
         service.close();
     }
 }
+
+fn total_pages(total_items: u64, page_size: u32) -> u64 {
+    if page_size == 0 {
+        0
+    } else {
+        (total_items + page_size as u64 - 1) / page_size as u64
+    }
+}
+
+pub async fn create_template(
+    Json(request): Json<CreateFsbTemplateRequest>,
+) -> Result<(StatusCode, Json<FsbTemplate>), ApiError> {
+    let template = template_service().create_template(request)?;
+    Ok((StatusCode::CREATED, Json(template)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListTemplatesQuery {
+    #[serde(default = "default_page")]
+    page: u32,
+    #[serde(default = "default_page_size")]
+    page_size: u32,
+    #[serde(default)]
+    metadata: Option<String>,
+}
+
+fn default_page() -> u32 {
+    1
+}
+fn default_page_size() -> u32 {
+    20
+}
+
+pub async fn list_templates(
+    Query(q): Query<ListTemplatesQuery>,
+) -> Result<Json<ListFsbTemplatesResponse>, ApiError> {
