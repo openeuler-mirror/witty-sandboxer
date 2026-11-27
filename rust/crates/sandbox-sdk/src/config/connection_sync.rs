@@ -59,3 +59,33 @@ impl ConnectionConfigSync {
     }
 
     pub fn close_transport_if_owned(&mut self) {
+        if self.owns_transport {
+            self.client = None;
+            self.owns_transport = false;
+        }
+    }
+
+    pub fn get_api_key(&self) -> String {
+        self.inner.get_api_key()
+    }
+
+    pub fn get_domain(&self) -> String {
+        self.inner.get_domain()
+    }
+
+    pub fn get_base_url(&self) -> String {
+        self.inner.get_base_url()
+    }
+
+    pub fn headers(&self) -> HashMap<String, String> {
+        self.inner.headers.clone()
+    }
+
+    pub fn user_agent(&self) -> &str {
+        &self.inner.user_agent
+    }
+
+    pub fn use_server_proxy(&self) -> bool {
+        self.inner.use_server_proxy
+    }
+}
