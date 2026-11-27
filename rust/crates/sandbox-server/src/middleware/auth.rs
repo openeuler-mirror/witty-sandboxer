@@ -91,3 +91,49 @@ pub async fn auth_middleware(
                 "Authentication credentials are missing. Provide API key via {SANDBOX_API_KEY_HEADER} header."
             ),
         );
+    };
+
+    if let Some(provider) = &state.tenant_provider {
+        match provider.lookup(&api_key) {
+            Ok(Some(tenant)) => {
+                request.extensions_mut().insert(CurrentTenant(tenant));
+            }
+            Ok(None) => {
+                return json_error(
+                    StatusCode::UNAUTHORIZED,
+                    "INVALID_API_KEY",
+                    "Authentication credentials are invalid. Check your API key and try again.",
+                );
+            }
+            Err(_) => {
+                return json_error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "TENANT_PROVIDER_UNAVAILABLE",
+                    "Tenant authentication service is temporarily unavailable.",
+                );
+            }
+        }
+    } else if !valid_keys.contains(&api_key) {
+        return json_error(
+            StatusCode::UNAUTHORIZED,
+            "INVALID_API_KEY",
+            "Authentication credentials are invalid. Check your API key and try again.",
+        );
+    }
+
+    next.run(request).await
+}
+
+pub fn layer(
+    router: Router,
+    config: &'static AppConfig,
+    tenant_provider: Option<Arc<dyn TenantProvider>>,
+) -> Router {
+    router.layer(middleware::from_fn_with_state(
+        AuthState {
+            config,
+            tenant_provider,
+        },
+        auth_middleware,
+    ))
+}
