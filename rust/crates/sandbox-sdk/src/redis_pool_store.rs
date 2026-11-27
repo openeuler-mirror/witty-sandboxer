@@ -108,3 +108,58 @@ impl PoolStateStore for RedisPoolStateStore {
         self.redis
             .eval("-- TODO(rust-rewrite): _RENEW_LOCK_LUA", &keys, &args)
             .as_deref()
+            == Some("1")
+    }
+
+    fn release_primary_lock(&self, pool_name: &str, owner_id: &str) {
+        let keys = vec![self.pool_key(pool_name, "primary")];
+        let args = vec![owner_id.to_string()];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _RELEASE_LOCK_LUA", &keys, &args);
+    }
+
+    fn reap_expired_idle(&self, pool_name: &str, _now: DateTime<Utc>) {
+        let keys = vec![self.pool_key(pool_name, "idle")];
+        self.redis
+            .eval("-- TODO(rust-rewrite): _REAP_IDLE_LUA", &keys, &[]);
+    }
+
+    fn snapshot_counters(&self, pool_name: &str) -> StoreCounters {
+        let entries = self.snapshot_idle_entries(pool_name);
+        StoreCounters {
+            idle_count: entries.len() as i64,
+            max_idle: self.get_max_idle(pool_name),
+            destroy_state: Some(self.get_destroy_state(pool_name)),
+        }
+    }
+
+    fn snapshot_idle_entries(&self, pool_name: &str) -> Vec<IdleEntry> {
+        let now = Utc::now();
+        self.redis
+            .lrange(&self.pool_key(pool_name, "idle"), 0, -1)
+            .into_iter()
+            .map(|sandbox_id| IdleEntry {
+                sandbox_id,
+                inserted_at: now,
+                expires_at: now,
+            })
+            .collect()
+    }
+
+    fn get_max_idle(&self, pool_name: &str) -> Option<i64> {
+        self.redis
+            .hgetall(&self.pool_key(pool_name, "meta"))
+            .get("max_idle")
+            .and_then(|value| value.parse().ok())
+    }
+
+    fn set_max_idle(&self, pool_name: &str, max_idle: i64) {
+        self.redis
+            .hset(&self.pool_key(pool_name, "meta"), "max_idle", &max_idle.to_string());
+    }
+
+    fn set_idle_entry_ttl(&self, pool_name: &str, idle_ttl: Duration) {
+        self.redis.hset(
+            &self.pool_key(pool_name, "meta"),
+            "idle_ttl_ms",
+            &idle_ttl.as_millis().to_string(),
