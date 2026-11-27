@@ -36,3 +36,40 @@ impl SandboxPolicyBuilder {
                 "classification": "destructive",
                 "reason": reason,
             });
+        }
+
+        let sandbox_mode = if decision == "safe" {
+            "read-only"
+        } else {
+            "workspace-write"
+        };
+
+        let filesystem_policy =
+            entries::build_filesystem_policy(decision, &classification.additional_permissions);
+        let network_policy =
+            entries::build_network_policy(decision, &classification.additional_permissions);
+
+        let sandbox_argv =
+            argv::build_argv(cwd, &filesystem_policy, &network_policy, command);
+        let sandbox_command =
+            argv::build_shell_command(cwd, &filesystem_policy, &network_policy, command);
+        let sandbox_summary =
+            summary::build_summary(sandbox_mode, &network_policy, &filesystem_policy);
+
+        json!({
+            "decision": "sandbox",
+            "classification": decision,
+            "sandbox_mode": sandbox_mode,
+            "reason": reason,
+            "sandbox_summary": sandbox_summary,
+            "sandbox_argv": sandbox_argv,
+            "sandbox_command": sandbox_command,
+        })
+    }
+}
+
+/// 一步完成：命令分类 → 沙箱策略生成。
+pub fn generate_sandbox_policy(command: &str, cwd: &str) -> Value {
+    let classification = CommandClassifier::new().classify(command);
+    SandboxPolicyBuilder::build(&classification, cwd)
+}
