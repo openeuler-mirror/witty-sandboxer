@@ -318,3 +318,66 @@ pub fn ensure_valid_ossfs_volume(ossfs: &Ossfs) -> Result<(), ApiError> {
             SandboxErrorCodes::INVALID_OSSFS_BUCKET,
             "OSSFS bucket cannot be empty.",
         ));
+    }
+    if ossfs.endpoint.trim().is_empty() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_OSSFS_ENDPOINT,
+            "OSSFS endpoint cannot be empty.",
+        ));
+    }
+    if let Some(options) = &ossfs.options {
+        for opt in options {
+            if opt.trim().is_empty() {
+                return Err(bad(
+                    SandboxErrorCodes::INVALID_OSSFS_OPTION,
+                    "OSSFS options must be non-empty strings.",
+                ));
+            }
+            if opt.trim().starts_with('-') {
+                return Err(bad(
+                    SandboxErrorCodes::INVALID_OSSFS_OPTION,
+                    "OSSFS options must be raw option payloads without '-' prefix.",
+                ));
+            }
+        }
+    }
+    if ossfs.access_key_id.is_none() || ossfs.access_key_secret.is_none() {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_OSSFS_CREDENTIALS,
+            "OSSFS inline credentials are required: accessKeyId and accessKeySecret must be provided.",
+        ));
+    }
+    Ok(())
+}
+
+pub fn ensure_egress_configured(
+    network_policy: Option<&NetworkPolicy>,
+    _egress_config: Option<&EgressConfig>,
+) -> Result<(), ApiError> {
+    if network_policy.is_none() {
+        return Ok(());
+    }
+    // NOTE(rust-rewrite): the Python version additionally checks `egress.image`,
+    // which is not yet modeled on `EgressConfig`. Tracked as a follow-up.
+    Ok(())
+}
+
+pub fn ensure_credential_proxy_configured(
+    credential_proxy: Option<&CredentialProxyConfig>,
+    _network_policy: Option<&NetworkPolicy>,
+    egress_config: Option<&EgressConfig>,
+) -> Result<(), ApiError> {
+    let enabled = credential_proxy.map(|c| c.enabled).unwrap_or(false);
+    if !enabled {
+        return Ok(());
+    }
+    let mode = egress_config.and_then(|c| c.mode.as_deref());
+    if mode != Some("dns+nft") {
+        return Err(bad(
+            SandboxErrorCodes::INVALID_PARAMETER,
+            "credentialProxy.enabled requires server [egress].mode = \"dns+nft\".",
+        ));
+    }
+    Ok(())
+}
+
