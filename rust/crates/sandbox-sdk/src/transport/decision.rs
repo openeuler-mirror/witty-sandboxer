@@ -112,3 +112,41 @@ pub fn compute_backoff<R: Rng>(
                 } else {
                     rng.gen_range(lower..upper)
                 }
+            }
+        }
+    };
+
+    Duration::from_secs_f64(sleep_s.max(0.0))
+}
+
+/// Fixed operational ceiling for server-supplied `Retry-After`.
+pub const RETRY_AFTER_CAP: Duration = Duration::from_secs(60);
+const MAX_RETRY_AFTER_SECONDS: u64 = 100 * 365 * 24 * 3600;
+
+/// Parse a `Retry-After` header (delta-seconds or HTTP-date).
+pub fn parse_retry_after(header_value: Option<&str>, now: Option<DateTime<Utc>>) -> Option<Duration> {
+    let raw = header_value?.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    if let Ok(seconds) = raw.parse::<i64>() {
+        if seconds < 0 {
+            return Some(Duration::from_secs(0));
+        }
+        return Some(Duration::from_secs(
+            (seconds as u64).min(MAX_RETRY_AFTER_SECONDS),
+        ));
+    }
+    let parsed = DateTime::parse_from_rfc2822(raw).ok()?;
+    let reference = now.unwrap_or_else(Utc::now);
+    let delta = parsed.with_timezone(&Utc) - reference;
+    if delta.num_seconds() < 0 {
+        return Some(Duration::from_secs(0));
+    }
+    delta.to_std().ok()
+}
+
+/// Cap `retry_after` at the fixed 60-second ceiling.
+pub fn apply_retry_after_cap(retry_after: Option<Duration>) -> Option<Duration> {
+    retry_after.map(|d| d.min(RETRY_AFTER_CAP))
+}
