@@ -74,3 +74,41 @@ pub fn should_retry(
     policy.retryable_statuses_for(method).contains(&status)
 }
 
+/// Backoff sleep for retry `retry_index` (0-based).
+pub fn compute_backoff<R: Rng>(
+    retry_index: u32,
+    policy: &RetryPolicy,
+    previous_sleep: Duration,
+    rng: &mut R,
+) -> Duration {
+    let max_s = policy.max_backoff.as_secs_f64();
+    let base_s = policy.initial_backoff.as_secs_f64();
+    let m = policy.backoff_multiplier;
+
+    let exp_s = if base_s > 0.0 {
+        max_s.min(base_s * m.powi(retry_index as i32))
+    } else {
+        0.0
+    };
+
+    let sleep_s = match policy.jitter {
+        JitterMode::None => exp_s,
+        JitterMode::Full => {
+            if exp_s > 0.0 {
+                rng.gen_range(0.0..exp_s)
+            } else {
+                0.0
+            }
+        }
+        JitterMode::Decorrelated => {
+            let prev_s = previous_sleep.as_secs_f64();
+            if retry_index == 0 || prev_s <= 0.0 {
+                base_s.min(max_s)
+            } else {
+                let upper = max_s.min(prev_s * m);
+                let lower = base_s;
+                if upper < lower {
+                    upper
+                } else {
+                    rng.gen_range(lower..upper)
+                }
