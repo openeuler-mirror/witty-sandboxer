@@ -157,3 +157,56 @@ fn main() {
         ctx.close();
         std::process::exit(1);
     }
+    ctx.close();
+}
+
+fn run_config(ctx: &ClientContext, command: ConfigCommand) -> Result<(), String> {
+    match command {
+        ConfigCommand::Init { force, path } => {
+            let written = init_config_file(path.as_deref(), force)?;
+            ctx.output
+                .success(&format!("Wrote config to {}", written.display()));
+            Ok(())
+        }
+        ConfigCommand::Show => {
+            let resolved = &ctx.resolved_config;
+            let mut data = serde_json::Map::new();
+            data.insert("api_key".into(), mask(resolved.api_key.as_deref()));
+            data.insert("domain".into(), json_str(resolved.domain.as_deref()));
+            data.insert("protocol".into(), json_str(Some(&resolved.protocol)));
+            data.insert("request_timeout".into(), resolved.request_timeout.into());
+            data.insert(
+                "use_server_proxy".into(),
+                resolved.use_server_proxy.into(),
+            );
+            data.insert("color".into(), resolved.color.into());
+            data.insert("default_image".into(), json_str(resolved.default_image.as_deref()));
+            data.insert(
+                "default_timeout".into(),
+                json_str(resolved.default_timeout.as_deref()),
+            );
+            ctx.output.print_dict(&serde_json::Value::Object(data));
+            Ok(())
+        }
+        ConfigCommand::Path => {
+            ctx.output.print_text(&ctx.config_path.display().to_string());
+            Ok(())
+        }
+    }
+}
+
+fn json_str(value: Option<&str>) -> serde_json::Value {
+    value
+        .map(|v| serde_json::Value::String(v.to_string()))
+        .unwrap_or(serde_json::Value::Null)
+}
+
+fn mask(value: Option<&str>) -> serde_json::Value {
+    match value {
+        Some(secret) if !secret.is_empty() => {
+            let visible: String = secret.chars().take(4).collect();
+            serde_json::Value::String(format!("{visible}****"))
+        }
+        _ => serde_json::Value::Null,
+    }
+}
