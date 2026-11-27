@@ -53,3 +53,57 @@ pub struct LogConfig {
 
 impl LogConfig {
     pub fn resolved_file_path(&self) -> Option<String> {
+        self.file_path.as_ref().filter(|p| !p.trim().is_empty()).cloned()
+    }
+    pub fn resolved_access_file_path(&self) -> Option<String> {
+        self.access_file_path
+            .as_ref()
+            .filter(|p| !p.trim().is_empty())
+            .cloned()
+    }
+}
+
+/// `[server]` section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ServerConfig {
+    #[serde(default = "default_host")]
+    pub host: String,
+    #[serde(default = "default_port")]
+    pub port: u16,
+    #[serde(default)]
+    pub api_key: Option<String>,
+    #[serde(default)]
+    pub eip: Option<String>,
+    #[serde(default)]
+    pub max_sandbox_timeout_seconds: Option<u64>,
+    #[serde(default)]
+    pub thread_pool_size: Option<usize>,
+    #[serde(default)]
+    pub timeout_keep_alive: Option<u64>,
+    #[serde(default)]
+    pub timeout_graceful_shutdown: Option<u64>,
+    #[serde(default)]
+    pub loop_: Option<String>,
+    #[serde(default)]
+    pub http: Option<String>,
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            host: default_host(),
+            port: default_port(),
+            api_key: None,
+            eip: None,
+            max_sandbox_timeout_seconds: None,
+            thread_pool_size: None,
+            timeout_keep_alive: None,
+            timeout_graceful_shutdown: None,
+            loop_: None,
+            http: None,
+        }
+    }
+}
+
+/// `[runtime]` section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
