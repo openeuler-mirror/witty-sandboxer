@@ -79,3 +79,43 @@ impl AsyncEndpointCache {
             Entry {
                 endpoint,
                 inserted_at: Instant::now(),
+                expires_at: Some(Instant::now() + self.ttl),
+            },
+        ));
+    }
+
+    pub fn invalidate(&mut self, sandbox_id: &str) {
+        self.entries
+            .retain(|((candidate, _, _, _), _)| candidate != sandbox_id);
+    }
+
+    fn lock_for(&self, key: &EndpointKey) -> Arc<Mutex<()>> {
+        // Called while `locks` is held by the caller.
+        Arc::new(Mutex::new(()))
+    }
+
+    /// Return a cached endpoint or run `fetch` once and cache the result.
+    pub async fn get_or_fetch<F, Fut>(&mut self, key: EndpointKey, fetch: F) -> Result<SandboxEndpoint>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<SandboxEndpoint>>,
+    {
+        if let Some(endpoint) = self.get(&key) {
+            return Ok(endpoint);
+        }
+        let lock = {
+            let mut locks = self.locks.lock().await;
+            locks
+                .entry(key.clone())
+                .or_insert_with(|| Arc::new(Mutex::new(())))
+                .clone()
+        };
+        let _guard = lock.lock().await;
+        if let Some(endpoint) = self.get(&key) {
+            return Ok(endpoint);
+        }
+        let endpoint = fetch().await?;
+        self.put(key, endpoint.clone());
+        Ok(endpoint)
+    }
+}
