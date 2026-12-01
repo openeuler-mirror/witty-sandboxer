@@ -343,13 +343,13 @@ class OutputFormatter:
             table.add_column(col.upper(), style=style, no_wrap=(col in _ID_COLUMNS))
 
         for row in rows:
-            cells: list[Text | str] = []
+            cells: list[Text] = []
             for col in columns:
                 val = str(row.get(col, "-"))
                 if col in _STATUS_COLUMNS:
                     cells.append(_style_value(col, val))
                 else:
-                    cells.append(val)
+                    cells.append(Text(val))
             table.add_row(*cells)
         self.console.print(table)
 
