@@ -16,14 +16,98 @@
 
 from __future__ import annotations
 
+import json
+import re
 from collections.abc import Mapping
 from typing import Any
 
 import click
 
 from opensandbox_cli.client import ClientContext
-from opensandbox_cli.config import init_config_file, resolve_config
+from opensandbox_cli.config import init_config_file, parse_toml_text, resolve_config
 from opensandbox_cli.utils import handle_errors, output_option, prepare_output
+
+_TOML_BOOLS = {"true": "true", "false": "false"}
+
+
+def _toml_literal(raw: str) -> str:
+    """把 CLI 传入的字符串转成合法的 TOML 值字面量。
+
+    CLI 参数只有字符串一种形态，因此仅在值无歧义时推断 bool / int / float，
+    其余一律按 TOML basic string 加引号并转义（``json.dumps`` 的转义集合与
+    TOML basic string 兼容），避免把含 ``"``、``\\``、换行的值直接拼进文档。
+    """
+    lowered = raw.lower()
+    if lowered in _TOML_BOOLS:
+        return _TOML_BOOLS[lowered]
+    try:
+        int(raw, 10)
+        return raw
+    except ValueError:
+        pass
+    try:
+        float(raw)
+        return raw
+    except ValueError:
+        return json.dumps(raw, ensure_ascii=False)
+
+
+def _section_bounds(content: str, section: str) -> tuple[int, int] | None:
+    """返回 ``[section]`` 表头到下一个表头之间的正文区间。"""
+    header = re.compile(r"^\[%s\][ \t]*$" % re.escape(section), re.MULTILINE).search(content)
+    if header is None:
+        return None
+    following = re.search(r"^\[", content[header.end():], re.MULTILINE)
+    end = header.end() + following.start() if following else len(content)
+    return header.start(), end
+
+
+def _set_in_section(content: str, section: str, field: str, literal: str) -> str:
+    """在指定表内改写 ``field``，保留缩进、行尾注释与其他内容。"""
+    bounds = _section_bounds(content, section)
+    if bounds is None:
+        separator = "" if content.endswith("\n") or not content else "\n"
+        return f"{content}{separator}\n[{section}]\n{field} = {literal}\n"
+
+    start, end = bounds
+    body = content[start:end]
+    field_line = re.compile(r"^([ \t]*%s[ \t]*=[ \t]*)(.*)$" % re.escape(field))
+    lines = body.splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        eol = "\n" if line.endswith("\n") else ""
+        match = field_line.match(line.rstrip("\n"))
+        if match is None:
+            continue
+        value_part = match.group(2)
+        comment = ""
+        hash_index = value_part.find("#")
+        # 只有出现在空白之后的 `#` 才是注释，`"with#hash"` 里的不算
+        if hash_index > 0 and value_part[hash_index - 1] in " \t":
+            comment = " " + value_part[hash_index:]
+        lines[index] = f"{match.group(1)}{literal}{comment}{eol}"
+        break
+    else:
+        if lines and not lines[-1].endswith("\n"):
+            lines[-1] += "\n"
+        lines.append(f"{field} = {literal}\n")
+
+    return content[:start] + "".join(lines) + content[end:]
+
+
+def _write_config_update(content: str, section: str, field: str, literal: str) -> str:
+    """写入前用 TOML 解析器校验结果，拒绝把坏文档落盘。"""
+    updated = _set_in_section(content, section, field, literal)
+    try:
+        parsed = parse_toml_text(updated)
+    except Exception as exc:  # noqa: BLE001 - 任何解析失败都必须阻断写入
+        raise click.ClickException(f"Refusing to write an invalid TOML config: {exc}") from exc
+    expected = parse_toml_text(f"value = {literal}")["value"]
+    actual = parsed.get(section, {}).get(field)
+    if actual != expected:
+        raise click.ClickException(
+            f"Failed to update [{section}].{field}: resolved value is {actual!r}, expected {expected!r}"
+        )
+    return updated
 
 
 @click.group("config", invoke_without_command=True)
@@ -125,59 +209,15 @@ def config_set(
     if not path.exists():
         raise click.ClickException(f"Config file not found: {path}. Run 'osb config init' first.")
 
-    content = path.read_text()
-
-    # TODO: Replace this regex-based TOML editing with a parser-backed update
-    # path so formatting/comments survive reliably as config complexity grows.
-    # Simple key replacement in TOML
-    # Supports dotted keys like connection.domain
     parts = key.split(".", 1)
-    if len(parts) == 2:
-        section, field = parts
-        # Try to find and update existing value
-        import re
-
-        section_pattern = rf"(\[{re.escape(section)}\].*?)(?=\n\[|\Z)"
-        section_match = re.search(section_pattern, content, re.DOTALL)
-
-        # Infer TOML value type: bool > int > float > string
-        def _toml_value(raw: str) -> str:
-            if raw.lower() in ("true", "false"):
-                return raw.lower()
-            try:
-                int(raw)
-                return raw
-            except ValueError:
-                pass
-            try:
-                float(raw)
-                return raw
-            except ValueError:
-                pass
-            return f'"{raw}"'
-
-        toml_val = _toml_value(value)
-
-        if section_match:
-            section_text = section_match.group(1)
-            field_pattern = rf'^(#?\s*{re.escape(field)}\s*=\s*).*$'
-            field_match = re.search(field_pattern, section_text, re.MULTILINE)
-            if field_match:
-                new_line = f'{field} = {toml_val}'
-                new_section = section_text[:field_match.start()] + new_line + section_text[field_match.end():]
-                content = content[:section_match.start()] + new_section + content[section_match.end():]
-            else:
-                # Add field to section
-                insert_pos = section_match.end()
-                content = content[:insert_pos] + f'\n{field} = {toml_val}' + content[insert_pos:]
-        else:
-            # Add new section
-            content += f'\n[{section}]\n{field} = {toml_val}\n'
-    else:
+    if len(parts) != 2 or not parts[0] or not parts[1]:
         raise click.ClickException(
             "Key must be in 'section.field' format (e.g. connection.domain)."
         )
+    section, field = parts
 
-    path.write_text(content)
+    content = path.read_text()
+    updated = _write_config_update(content, section, field, _toml_literal(value))
+    path.write_text(updated)
 
     obj.output.success(f"Set {key} = {value}")
