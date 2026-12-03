@@ -1139,6 +1139,18 @@ class TestFileRmdir:
 
 
 class TestFileInfo:
+    def test_info_table_preserves_brackets_in_path(self, runner: CliRunner) -> None:
+        path = "[red]a.txt"
+        sandbox = MagicMock()
+        entry = MagicMock()
+        entry.model_dump.return_value = {}
+        sandbox.files.get_file_info.return_value = {path: entry}
+
+        result = _invoke(runner, ["file", "info", "sb-1", path], sandbox=sandbox)
+
+        assert result.exit_code == 0
+        assert path in result.output
+
     def test_info_returns_one_aggregated_document(self, runner: CliRunner) -> None:
         mock_sb = MagicMock()
         entry = MagicMock()
