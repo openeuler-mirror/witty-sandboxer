@@ -27,7 +27,7 @@ DESTRUCTIVE_RULES = [
     {"command": "init", "reason": "系统初始化"},
     {
         "command": "rm",
-        "flags": ["-f", "-rf", "-fr"],
+        "flags": ["-f", "-rf", "-fr", "--force"],
         "target_in": [
             "/",
             "/*",
@@ -65,7 +65,7 @@ DESTRUCTIVE_RULES = [
 DANGEROUS_RULES = [
     {
         "command": "rm",
-        "first_arg_in": ["-f", "-rf", "-fr", "-r"],
+        "flags": ["-f", "-r", "-rf", "-fr", "--force", "--recursive"],
         "reason": "删除文件或目录",
     },
     {"command": "chmod", "reason": "修改文件权限"},
