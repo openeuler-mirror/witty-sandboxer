@@ -27,6 +27,22 @@ from typing import Any, Dict, List, Optional, Tuple
 from sandbox_policy import rules as rule_data
 
 
+_SHORT_FLAG_CLUSTER = re.compile(r"^-[A-Za-z]+$")
+
+
+def _flag_matches(arg: str, flag: str) -> bool:
+    """判断单个参数是否命中规则里的 flag。
+
+    除逐字相等外，还要识别短选项合并写法：``-rf`` / ``-fr`` / ``-Rf`` / ``-rRf``
+    都表示“递归 + 强制”。否则 ``rm -Rf /`` 这类等价写法会绕过 destructive/dangerous 判定。
+    """
+    if arg == flag:
+        return True
+    if _SHORT_FLAG_CLUSTER.match(arg) and _SHORT_FLAG_CLUSTER.match(flag):
+        return set(flag[1:].lower()).issubset(set(arg[1:].lower()))
+    return False
+
+
 class RuleEngine:
     """统一规则匹配引擎 - 支持 rules.py 中所有 Match Schema 字段"""
 
@@ -79,9 +95,13 @@ class RuleEngine:
             if not args or args[0] not in rule["first_arg_in"]:
                 return False, ""
 
-        # flags: 含这些 flag 才命中（OR 逻辑）
+        # flags: 含这些 flag 才命中（OR 逻辑，支持 -rf / -Rf 这类短选项合并写法）
         if "flags" in rule:
-            if not any(arg in rule["flags"] for arg in args):
+            if not any(
+                _flag_matches(arg, flag)
+                for arg in args
+                for flag in rule["flags"]
+            ):
                 return False, ""
 
         # subcommands: 子命令匹配（第一个非 flag 参数）

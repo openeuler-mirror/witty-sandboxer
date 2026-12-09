@@ -6,10 +6,15 @@ from sandbox_policy.classify import CommandClassifier
 def test_destructive_commands():
     cases = {
         "rm -rf /": "删除系统关键目录",
+        "rm -Rf /": "删除系统关键目录",
+        "rm -rRf /": "删除系统关键目录",
+        "rm -rfR /": "删除系统关键目录",
+        "rm --recursive --force /": "删除系统关键目录",
         "shutdown": "关机",
         "mkfs.ext4 /dev/sdb": "磁盘格式化",
         ":(){ :|:& };:": "Fork 炸弹",
         'bash -c "rm -rf /"': "删除系统关键目录",
+        'bash -c "rm -Rf /"': "删除系统关键目录",
     }
     classifier = CommandClassifier()
     for command, reason in cases.items():
@@ -22,6 +27,8 @@ def test_destructive_commands():
 def test_dangerous_commands():
     cases = [
         "rm -rf /tmp/build",
+        "rm -Rf /tmp/build",
+        "rm --recursive /tmp/build",
         "chmod 644 file",
         "sudo ls",
         "git clean -fd",
