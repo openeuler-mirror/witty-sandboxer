@@ -74,6 +74,13 @@ def load_config_file(config_path: Path | None = None) -> dict[str, Any]:
         return tomllib.load(f)
 
 
+def parse_toml_text(text: str) -> dict[str, Any]:
+    """Parse TOML from a string with the same backend used by the file loader."""
+    if tomllib is None:  # pragma: no cover - tomli is a declared dependency
+        raise RuntimeError("No TOML parser available; install tomli for Python < 3.11")
+    return tomllib.loads(text)
+
+
 def resolve_config(
     *,
     cli_api_key: str | None = None,

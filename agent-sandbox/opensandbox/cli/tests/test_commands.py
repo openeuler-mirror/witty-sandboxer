@@ -33,6 +33,11 @@ from opensandbox.exceptions import SandboxApiException
 from opensandbox.models.diagnostics import DiagnosticContent
 from opensandbox.models.sandboxes import SandboxImageSpec
 
+try:  # Python 3.11+
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover - Python 3.10
+    import tomli as tomllib  # type: ignore[no-redef]
+
 from opensandbox_cli.main import cli
 from opensandbox_cli.output import OutputFormatter
 
@@ -1785,3 +1790,96 @@ class TestDiagnosticsCommands:
 
         assert result.exit_code == 0
         assert result.output.strip() == "https://example.com/logs.txt"
+
+
+class TestConfigSetTomlSafety:
+    """`config set` 必须在任何输入下都留下可解析的 TOML 文档。"""
+
+    @staticmethod
+    def _init(runner: CliRunner, cfg_path: Path) -> None:
+        result = runner.invoke(cli, ["--config", str(cfg_path), "config", "init"])
+        assert result.exit_code == 0
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [
+            ('a"b', 'a"b'),
+            ("back\\slash", "back\\slash"),
+            ("with#hash", "with#hash"),
+            ("多行\n第二行", "多行\n第二行"),
+        ],
+    )
+    def test_quotes_and_escapes_stay_parseable(
+        self, runner: CliRunner, tmp_path: Path, value: str, expected: str
+    ) -> None:
+        cfg_path = tmp_path / "config.toml"
+        self._init(runner, cfg_path)
+
+        result = runner.invoke(
+            cli, ["--config", str(cfg_path), "config", "set", "connection.domain", value]
+        )
+
+        assert result.exit_code == 0, result.output
+        parsed = tomllib.loads(cfg_path.read_text())
+        assert parsed["connection"]["domain"] == expected
+
+    def test_trailing_comment_is_preserved(self, runner: CliRunner, tmp_path: Path) -> None:
+        cfg_path = tmp_path / "config.toml"
+        cfg_path.write_text('[connection]\ndomain = "old"  # keep me\napi_key = "k"\n')
+
+        result = runner.invoke(
+            cli, ["--config", str(cfg_path), "config", "set", "connection.domain", "new.host"]
+        )
+
+        assert result.exit_code == 0, result.output
+        text = cfg_path.read_text()
+        assert "# keep me" in text
+        parsed = tomllib.loads(text)
+        assert parsed["connection"]["domain"] == "new.host"
+        assert parsed["connection"]["api_key"] == "k"
+
+    def test_adds_missing_field_to_existing_section(self, runner: CliRunner, tmp_path: Path) -> None:
+        cfg_path = tmp_path / "config.toml"
+        cfg_path.write_text('[connection]\ndomain = "old"\n\n[output]\ncolor = false\n')
+
+        result = runner.invoke(
+            cli,
+            ["--config", str(cfg_path), "config", "set", "connection.request_timeout", "42"],
+        )
+
+        assert result.exit_code == 0, result.output
+        parsed = tomllib.loads(cfg_path.read_text())
+        assert parsed["connection"]["request_timeout"] == 42
+        assert parsed["connection"]["domain"] == "old"
+        assert parsed["output"]["color"] is False
+
+    def test_creates_missing_section(self, runner: CliRunner, tmp_path: Path) -> None:
+        cfg_path = tmp_path / "config.toml"
+        cfg_path.write_text('[connection]\ndomain = "old"\n')
+
+        result = runner.invoke(
+            cli, ["--config", str(cfg_path), "config", "set", "defaults.image", "alpine"]
+        )
+
+        assert result.exit_code == 0, result.output
+        parsed = tomllib.loads(cfg_path.read_text())
+        assert parsed["defaults"]["image"] == "alpine"
+        assert parsed["connection"]["domain"] == "old"
+
+    @pytest.mark.parametrize(
+        ("value", "expected"),
+        [("true", True), ("false", False), ("42", 42), ("1.5", 1.5)],
+    )
+    def test_infers_scalar_types(
+        self, runner: CliRunner, tmp_path: Path, value: str, expected: object
+    ) -> None:
+        cfg_path = tmp_path / "config.toml"
+        self._init(runner, cfg_path)
+
+        result = runner.invoke(
+            cli, ["--config", str(cfg_path), "config", "set", "connection.request_timeout", value]
+        )
+
+        assert result.exit_code == 0, result.output
+        parsed = tomllib.loads(cfg_path.read_text())
+        assert parsed["connection"]["request_timeout"] == expected
